@@ -1,0 +1,27 @@
+/* One row per address: who, which activities, which emails. Controls come from globals.css. */
+
+.columns, .row { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(220px, 1.1fr) minmax(360px, 1.3fr) 36px; gap: 8px 20px; align-items: start; padding: 12px 16px; }
+.columns { padding-top: 10px; padding-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); border-bottom: 1px solid var(--line-soft); }
+.list { list-style: none; margin: 0; padding: 0; }
+.row + .row { border-top: 1px solid var(--line-soft); }
+.row[aria-busy='true'] { background: var(--sunk); }
+
+.address { min-width: 0; padding-top: 3px; }
+.address strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.address small { display: flex; align-items: center; gap: 6px; min-height: 18px; margin-top: 2px; color: var(--ink-3); font-size: 12.5px; }
+
+.scope { display: grid; gap: 6px; justify-items: start; padding-top: 1px; }
+.scopeHint { font-size: 12px; color: var(--ink-3); }
+.scopeWarn { font-size: 12px; }
+
+.events { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.events > * { white-space: nowrap; }
+.remove { justify-self: end; margin-top: -2px; }
+
+@media (max-width: 1100px) {
+  .columns { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) 36px; }
+  .address, .scope, .events { grid-column: 1; }
+  .remove { grid-column: 2; grid-row: 1; }
+  .events { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+}

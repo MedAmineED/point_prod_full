@@ -1,0 +1,10 @@
+E-mail de présentation de Point Prod
+
+- email-point-prod.html : version autonome avec les cinq captures intégrées ; ouvrir dans un navigateur pour lire et copier le contenu.
+- email-point-prod.eml : brouillon MIME avec captures intégrées ; selon le logiciel de messagerie, ouvrir puis choisir « Modifier comme nouveau message » ou transférer. Renseigner le destinataire et vérifier la signature avant envoi.
+- email-point-prod.txt : texte de l’e-mail.
+- captures/ : les cinq captures originales JPEG à insérer ou à joindre séparément.
+
+Aucun e-mail n’a été envoyé. Aucun mot de passe ni jeton d’accès n’est inclus.
+Les captures montrent l’interface déployée, reproduite localement en lecture seule à partir des données du 4 novembre 2026 à 13 h 07 (Tunis). Les informations clients ont été masquées.
+La planification Windows n’a pas été vérifiée ; aucune fréquence d’exécution précise n’est annoncée dans l’e-mail.

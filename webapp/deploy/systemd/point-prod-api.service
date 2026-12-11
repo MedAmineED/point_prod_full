@@ -1,0 +1,18 @@
+# Point Prod API (NestJS). Listens on 127.0.0.1 only; Apache proxies /api to it.
+[Unit]
+Description=Point Prod API
+After=network.target mariadb.service
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/point-prod/api
+ExecStart=/usr/bin/node --env-file=.env dist/main.js
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=point-prod-api
+
+[Install]
+WantedBy=multi-user.target

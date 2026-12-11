@@ -1,0 +1,22 @@
+{
+  "name": "robot-point-prod",
+  "private": true,
+  "description": "Point Prod robot: runs the Salesforce, Diabolocom and Grafana extractors per activity and sends their data to the Point Prod API",
+  "workspaces": [
+    "shared",
+    "extractors/salesforce",
+    "extractors/diabolocom",
+    "extractors/grafana",
+    "robot"
+  ],
+  "scripts": {
+    "extract:salesforce": "npm --prefix extractors/salesforce start",
+    "extract:diabolocom": "npm --prefix extractors/diabolocom start",
+    "extract:grafana": "npm --prefix extractors/grafana start",
+    "extract:all": "npm run extract:salesforce && npm run extract:diabolocom && npm run extract:grafana",
+    "robot": "npm --prefix robot start",
+    "robot:push": "npm --prefix robot run push",
+    "robot:schedule": "npm --prefix robot run schedule",
+    "test": "npm test --workspaces --if-present"
+  }
+}

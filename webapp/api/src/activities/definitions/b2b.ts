@@ -1,0 +1,33 @@
+import { ActivityDefinition, ColumnDef } from './activity-definition';
+
+// Business rules of the B2B point prod (NCC - Tunis, team "Sales - Mkt - KAM  - Strat" in Salesforce).
+// Unlike the other activities, nothing comes from the generic Lead/Sale computation: the "b2b" extension
+// reads the leads of two Diabolocom queues and classifies each sale with the agents' call log
+// (see b2b/b2b-matching.ts). This definition only declares the columns, in the order asked.
+// No colour thresholds were given for the B2B TRs: values are shown without a level.
+
+const columns: ColumnDef[] = [
+  { key: 'name', label: 'Nom & Prénom', format: 'text' },
+  { key: 'leadTotal', label: 'Lead total', shortLabel: 'Lead', format: 'int', tone: 'teal', hint: 'Lead transfert + lead entrant', emailSummary: true },
+  { key: 'leadTransfert', label: 'Lead transfert', shortLabel: 'L. transf.', format: 'int', tone: 'indigo', hint: 'Appels traités sur la file FR_B2B_InternalTransfer (Diabolocom)', emailSummary: true },
+  { key: 'leadEntrant', label: 'Lead entrant', shortLabel: 'L. entrant', format: 'int', tone: 'gold', hint: 'Appels traités sur la file FR_B2B_ppc_Inbound (Diabolocom)', emailSummary: true },
+  { key: 'trTransfert', label: 'TR transfert', shortLabel: 'TR transf.', format: 'percent', decimals: 2, tone: 'indigo', hint: 'Clients des ventes « Transfert IN = Oui » / lead transfert', emailSummary: true },
+  { key: 'trEntrant', label: 'TR entrant', shortLabel: 'TR entrant', format: 'percent', decimals: 2, tone: 'gold', hint: 'Clients des autres ventes saisies / lead entrant', emailSummary: true },
+  { key: 'trGlobal', label: 'TR global', shortLabel: 'TR global', format: 'percent', decimals: 2, tone: 'green', hint: 'Tous les clients, ventes non saisies comprises / lead total', primary: true, emailSummary: true },
+];
+
+const empty = () => ({});
+
+export const b2b: ActivityDefinition = {
+  slug: 'b2b',
+  label: 'B2B : lead transfert / entrant (files Diabolocom), TR par client avec le fichier des appels',
+  extensions: ['b2b'],
+  columns,
+  kpis: [],
+  classifySale: () => ({ isCyber: false }),
+  describeSale: (sale) => sale.recordType ?? '—',
+  // Every value comes from the b2b extension, merged over these empty rows.
+  computeRow: empty,
+  computeDerived: empty,
+  computeTotals: empty,
+};

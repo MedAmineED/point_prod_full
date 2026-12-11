@@ -1,0 +1,462 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  SUPERADMIN
+  ADMIN
+  RESPONSABLE
+}
+
+enum AgentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum RunStatus {
+  RUNNING
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+enum PointProdStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// How an activity's point prod of the day gets published.
+enum PublishMode {
+  /// Only when someone presses Publier.
+  MANUAL
+  /// At the times an admin chose (publishTimes), when there is something new since the last publication.
+  SCHEDULED
+  /// After each robot run that brought new figures.
+  AUTO
+}
+
+// People who sign in to the dashboard with their matricule and a password.
+model User {
+  id                 Int         @id @default(autoincrement())
+  matricule          String      @unique @db.VarChar(32)
+  name               String
+  email              String      @unique
+  role               Role
+  /// scrypt hash ("scrypt$salt$hash"); passwords are never stored in clear.
+  passwordHash       String
+  /// Set for new or reset passwords: the user must choose their own at next sign-in.
+  mustChangePassword Boolean     @default(true)
+  active             Boolean     @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  teams              UserTeam[]
+  published          PointProd[]
+  corrections        AgentCorrection[]
+  activities         UserActivity[]
+  removedSales       Sale[]        @relation("SaleRemovedBy")
+  saleComments       SaleComment[]
+  kpiOverrides       KpiOverride[]
+}
+
+// Company staff directory (imported from the HR Excel file); the source of matricules.
+model Employee {
+  matricule String   @id @db.VarChar(32)
+  fullName  String
+  /// Name used at work when different (e.g. "Maryem Dawed" for "Mariem Daoued").
+  workName  String?
+  email     String?
+  jobTitle  String?
+  activity  String?
+  updatedAt DateTime @updatedAt
+}
+
+// A line of business with its own point prod (telco, energy, ...).
+model Activity {
+  id          Int            @id @default(autoincrement())
+  slug        String         @unique
+  name        String
+  description String?
+  /// Which point prod calculation it uses (see activities/definitions/registry.ts).
+  definition  String         @default("telco")
+  active      Boolean        @default(true)
+  /// Its point prod of the day can be opened at /p/<slug> without signing in.
+  publicEnabled Boolean      @default(true)
+  /// Shown as a test activity: its figures are not production ones yet.
+  testMode    Boolean        @default(false)
+  publishMode PublishMode    @default(MANUAL)
+  /// For SCHEDULED: "HH:MM" times of the business time zone, sorted (["10:30","13:00"]).
+  publishTimes Json?
+  createdAt   DateTime       @default(now())
+  teams       Team[]
+  sales       Sale[]
+  leads       LeadStat[]
+  runs        IngestionRun[]
+  corrections AgentCorrection[]
+  pointProds  PointProd[]
+  kpis        DayKpi[]
+  users       UserActivity[]
+  debordementData DebordementData[]
+  kpiOverrides KpiOverride[]
+  queueLeads  QueueLeadStat[]
+  b2bCalls    B2bCall[]
+}
+
+model Team {
+  id         Int        @id @default(autoincrement())
+  activityId Int
+  slug       String
+  name       String
+  activity   Activity   @relation(fields: [activityId], references: [id])
+  agents     Agent[]
+  users      UserTeam[]
+
+  @@unique([activityId, slug])
+}
+
+// Responsables see the whole point prod of the activities an admin opened to them.
+model UserActivity {
+  userId        Int
+  activityId    Int
+  /// May manage the agents of their own teams (see UserTeam) in this activity.
+  canEditAgents Boolean  @default(false)
+  /// May correct the numbers of the agents in scope; sees live data instead of the published point prod.
+  canCorrect    Boolean  @default(false)
+  /// May publish the activity's point prod; sees live data instead of the published point prod.
+  canPublish    Boolean  @default(false)
+  /// May create, rename and delete the activity's teams and move agents between them.
+  canManageTeams Boolean @default(false)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity      Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@id([userId, activityId])
+}
+
+// The team(s) a responsable is in charge of: highlighted in the point prod, and the agents they may manage.
+model UserTeam {
+  userId Int
+  teamId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team   Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([userId, teamId])
+}
+
+model Agent {
+  id             Int         @id @default(autoincrement())
+  teamId         Int
+  /// Company matricule (see Employee), linked automatically by name or set by an admin.
+  matricule      String?     @unique @db.VarChar(32)
+  fullName       String
+  /// Diabolocom login (agents are matched to leads with it).
+  email          String?
+  /// Name as written in Salesforce (agents are matched to sales with it).
+  salesforceName String?
+  /// Explicit identifier used by the Eloquant Debordement source; never inferred from names.
+  agentEloquant  String?     @unique @map("agent_eloquant") @db.VarChar(191)
+  status         AgentStatus @default(ACTIVE)
+  /// Logical deletion: hidden everywhere, data kept.
+  deletedAt      DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  team           Team        @relation(fields: [teamId], references: [id])
+  sales          Sale[]
+  leads          LeadStat[]
+  corrections    AgentCorrection[]
+  debordementData DebordementData[]
+  queueLeads     QueueLeadStat[]
+
+  @@index([teamId])
+}
+
+// One row per Salesforce opportunity; (activityId, externalId) makes re-ingestion idempotent.
+model Sale {
+  id              Int           @id @default(autoincrement())
+  activityId      Int
+  agentId         Int?
+  externalId      String        @db.VarChar(64)
+  agentName       String
+  /// Matricule of the agent when the sale was stored (kept even if the agent changes later).
+  agentMatricule  String?       @db.VarChar(32)
+  phone           String?       @db.VarChar(32)
+  /// Salesforce account record id, when the robot sends it (B2B counts its clients by account).
+  accountId       String?       @db.VarChar(32)
+  opportunityName String
+  recordType      String?
+  offer           String?
+  provider        String?
+  stage           String?
+  saleDate        DateTime      @db.Date
+  isCyber         Boolean       @default(false)
+  runId           Int?
+  createdAt       DateTime      @default(now())
+  /// An admin took this sale out of the figures (entered wrongly). It stays stored and can be restored;
+  /// the robot never brings it back, since it only adds sales it has not stored yet.
+  removedAt       DateTime?
+  removedById     Int?
+  removedReason   String?       @db.VarChar(500)
+  /// Set when an admin moved the sale to another agent (the journal keeps who it was before).
+  reassignedAt    DateTime?
+  activity        Activity      @relation(fields: [activityId], references: [id])
+  agent           Agent?        @relation(fields: [agentId], references: [id])
+  run             IngestionRun? @relation(fields: [runId], references: [id])
+  removedBy       User?         @relation("SaleRemovedBy", fields: [removedById], references: [id])
+  comments        SaleComment[]
+
+  @@unique([activityId, externalId])
+  @@index([activityId, saleDate])
+  @@index([agentMatricule])
+}
+
+// Leads per agent per day; each ingestion replaces the day's value (Diabolocom gives running totals).
+model LeadStat {
+  id         Int           @id @default(autoincrement())
+  activityId Int
+  agentId    Int?
+  agentKey   String
+  date       DateTime      @db.Date
+  leads      Int
+  runId      Int?
+  updatedAt  DateTime      @updatedAt
+  activity   Activity      @relation(fields: [activityId], references: [id])
+  agent      Agent?        @relation(fields: [agentId], references: [id])
+  run        IngestionRun? @relation(fields: [runId], references: [id])
+
+  @@unique([activityId, date, agentKey])
+  @@index([activityId, date])
+}
+
+// Calls per agent, day and Diabolocom queue (B2B: FR_B2B_InternalTransfer, FR_B2B_ppc_Inbound).
+// Running totals like LeadStat: each ingestion replaces the day's value.
+model QueueLeadStat {
+  id         Int           @id @default(autoincrement())
+  activityId Int
+  agentId    Int?
+  agentKey   String        @db.VarChar(191)
+  queue      String        @db.VarChar(191)
+  date       DateTime      @db.Date
+  leads      Int
+  runId      Int?
+  updatedAt  DateTime      @updatedAt
+  activity   Activity      @relation(fields: [activityId], references: [id])
+  agent      Agent?        @relation(fields: [agentId], references: [id])
+  run        IngestionRun? @relation(fields: [runId], references: [id])
+
+  @@unique([activityId, date, agentKey, queue])
+  @@index([activityId, date])
+}
+
+/// The B2B agents' call log (Google Sheet "Historique Appels – Référence", tab Appels), read by the API
+/// at each B2B ingestion. The whole snapshot of the activity is replaced by each successful read.
+model B2bCall {
+  id            Int           @id @default(autoincrement())
+  activityId    Int           @map("activity_id")
+  /// The sheet's ID column (APP-000001).
+  sourceId      String        @map("source_id") @db.VarChar(64)
+  date          DateTime?     @db.Date
+  expert        String?       @db.VarChar(191)
+  link          String?       @db.Text
+  opportunityId String?       @map("opportunity_id") @db.VarChar(32)
+  accountId     String?       @map("account_id") @db.VarChar(32)
+  /// Last 9 digits of the number, so 0033 6…, 06… and 6… match.
+  phone         String?       @db.VarChar(16)
+  /// Transfert IN: true for Oui, false for Non, null when empty.
+  transferIn    Boolean?      @map("transfer_in")
+  runId         Int?          @map("run_id")
+  importedAt    DateTime      @map("imported_at")
+  activity      Activity      @relation(fields: [activityId], references: [id])
+  run           IngestionRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([activityId, opportunityId])
+  @@index([activityId, accountId])
+  @@index([activityId, phone])
+  @@map("b2b_call")
+}
+
+// One value per activity, indicator and day, read from an outside source; each ingestion replaces it.
+// A null value means the source had no data when it was read.
+model DayKpi {
+  id         Int           @id @default(autoincrement())
+  activityId Int
+  date       DateTime      @db.Date
+  key        String        @db.VarChar(64)
+  value      Float?
+  capturedAt DateTime
+  runId      Int?
+  activity   Activity      @relation(fields: [activityId], references: [id])
+  run        IngestionRun? @relation(fields: [runId], references: [id])
+
+  @@unique([activityId, date, key])
+}
+
+// Every robot run, successful or not, with what it brought.
+/// Values an admin set by hand for an agent's day, e.g. {"lead": 12}. They replace what the
+/// sources give, whatever the robot sends later, until the admin removes them.
+model AgentCorrection {
+  id          Int      @id @default(autoincrement())
+  activityId  Int
+  agentId     Int
+  date        DateTime @db.Date
+  values      Json
+  updatedById Int
+  updatedAt   DateTime @updatedAt
+  activity    Activity @relation(fields: [activityId], references: [id])
+  agent       Agent    @relation(fields: [agentId], references: [id])
+  updatedBy   User     @relation(fields: [updatedById], references: [id])
+
+  @@unique([agentId, date])
+  @@index([activityId, date])
+}
+
+/// Addresses chosen by an admin on the Notifications page; they need no account.
+model NotificationRecipient {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  onSuccess Boolean  @default(true)
+  onPartial Boolean  @default(true)
+  /// Failed runs and robot incidents.
+  onFailure Boolean  @default(true)
+  /// The published point prod itself; asked for explicitly because it holds the agents' results.
+  onPointProd Boolean @default(false)
+  /// SQL null includes all current and future activities; [] disables all activity notices.
+  activitySlugs Json?
+  createdAt DateTime @default(now())
+}
+
+model IngestionRun {
+  id            Int        @id @default(autoincrement())
+  activityId    Int
+  status        RunStatus
+  trigger       String     @default("manual")
+  host          String?
+  dataDate      DateTime?  @db.Date
+  startedAt     DateTime
+  finishedAt    DateTime?
+  salesReceived Int        @default(0)
+  salesInserted Int        @default(0)
+  leadsReceived Int        @default(0)
+  agentsCreated Int        @default(0)
+  message       String?    @db.Text
+  details       Json?
+  createdAt     DateTime   @default(now())
+  activity      Activity   @relation(fields: [activityId], references: [id])
+  sales         Sale[]
+  leads         LeadStat[]
+  kpis          DayKpi[]
+  debordementData DebordementData[]
+  queueLeads    QueueLeadStat[]
+  b2bCalls      B2bCall[]
+
+  @@index([activityId, startedAt])
+}
+
+/// Independent daily source snapshot. Unknown agents are retained via sourceAgentEloquant.
+model DebordementData {
+  id                  Int           @id @default(autoincrement())
+  activityId          Int           @map("activity_id")
+  date                DateTime      @db.Date
+  firstDayOfWeek      DateTime?     @map("first_day_of_week") @db.Date
+  firstQueue          String        @map("first_queue") @db.VarChar(191)
+  agentTeam           String        @map("agent_team") @db.VarChar(191)
+  assignmentSite      String        @map("assignment_site") @db.VarChar(191)
+  sourceAgentEloquant  String        @map("source_agent_eloquant") @db.VarChar(191)
+  /// Natural-key FK, null until an administrator maps the source identifier to an agent.
+  agentEloquant        String?       @map("agent_eloquant") @db.VarChar(191)
+  pp                  Int?
+  answered            Int
+  clientRaw           Int?          @map("client_raw")
+  completed           Int?
+  runId               Int?          @map("run_id")
+  importedAt          DateTime      @map("imported_at")
+  activity            Activity      @relation(fields: [activityId], references: [id])
+  agent               Agent?        @relation(fields: [agentEloquant], references: [agentEloquant], onDelete: SetNull, onUpdate: Cascade)
+  run                 IngestionRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@unique([activityId, date, firstQueue, agentTeam, assignmentSite, sourceAgentEloquant], name: "sourceRow", map: "debordement_source_day_key")
+  @@index([activityId, date])
+  @@index([agentEloquant])
+  @@map("debordement_data")
+}
+
+// Publication state of an activity's point prod for one day.
+model PointProd {
+  id                  Int             @id @default(autoincrement())
+  activityId          Int
+  date                DateTime        @db.Date
+  status              PointProdStatus @default(DRAFT)
+  lastDataAt          DateTime?
+  publishedAt         DateTime?
+  publishedById       Int?
+  /// Rows as published; readers other than admins see this, not live data.
+  snapshot            Json?
+  changedSincePublish Boolean         @default(false)
+  activity            Activity        @relation(fields: [activityId], references: [id])
+  publishedBy         User?           @relation(fields: [publishedById], references: [id])
+
+  @@unique([activityId, date])
+}
+
+// Admins' comments on a sale, in order; never edited, so the thread is its own history.
+model SaleComment {
+  id        Int      @id @default(autoincrement())
+  saleId    Int
+  userId    Int
+  text      String   @db.Text
+  createdAt DateTime @default(now())
+  sale      Sale     @relation(fields: [saleId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+}
+
+// A KPI value typed by an admin for a day; it wins over the robot's value (DayKpi) until it is removed.
+model KpiOverride {
+  id          Int      @id @default(autoincrement())
+  activityId  Int
+  date        DateTime @db.Date
+  key         String   @db.VarChar(64)
+  /// Ratio like the robot's (0.2761 = 27,61 %); null shows "No data" on purpose.
+  value       Float?
+  updatedById Int
+  updatedAt   DateTime @updatedAt
+  activity    Activity @relation(fields: [activityId], references: [id])
+  updatedBy   User     @relation(fields: [updatedById], references: [id])
+
+  @@unique([activityId, date, key])
+}
+
+// Journal of every change made by a signed-in user: who, when, what, where, and the values before/after.
+// Names are copied so an entry stays readable after the account changes.
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  at         DateTime @default(now())
+  userId     Int?
+  userName   String
+  userRole   String   @db.VarChar(16)
+  activityId Int?
+  /// Machine key of the action, e.g. "sale.remove", "kpi.set", "point-prod.correct".
+  action     String   @db.VarChar(64)
+  /// What happened, in French, as the journal shows it.
+  summary    String   @db.VarChar(1000)
+  /// The changed record, e.g. "sale:123", "agent:45".
+  target     String?  @db.VarChar(191)
+  /// The point prod day concerned, when there is one.
+  date       DateTime? @db.Date
+  method     String   @db.VarChar(8)
+  path       String   @db.VarChar(255)
+  /// "ok", or "error" when the change was refused or failed.
+  outcome    String   @db.VarChar(16)
+  status     Int
+  /// Before/after values and the request's other details (never passwords).
+  details    Json?
+
+  @@index([at])
+  @@index([activityId, at])
+  @@index([userId, at])
+}

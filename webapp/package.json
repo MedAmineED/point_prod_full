@@ -1,0 +1,31 @@
+{
+  "name": "sales-automation",
+  "private": true,
+  "description": "Robot extraction (Salesforce, Diabolocom, Grafana) -> Point Prod API (NestJS, MySQL) -> dashboard (Next.js)",
+  "workspaces": [
+    "shared",
+    "extractors/salesforce",
+    "extractors/diabolocom",
+    "extractors/grafana",
+    "api",
+    "robot",
+    "web"
+  ],
+  "scripts": {
+    "extract:salesforce": "npm --prefix extractors/salesforce start",
+    "extract:diabolocom": "npm --prefix extractors/diabolocom start",
+    "extract:grafana": "npm --prefix extractors/grafana start",
+    "extract:all": "npm run extract:salesforce && npm run extract:diabolocom && npm run extract:grafana",
+    "robot": "npm --prefix robot start",
+    "robot:push": "npm --prefix robot run push",
+    "robot:schedule": "npm --prefix robot run schedule",
+    "api": "npm --prefix api run build && npm --prefix api run start:prod",
+    "api:migrate": "npm --prefix api run db:deploy",
+    "api:seed": "npm --prefix api run build && npm --prefix api run db:seed",
+    "web": "npm --prefix web run dev",
+    "test": "npm test --workspaces --if-present",
+    "api:dev": "npm --prefix api run dev",
+    "db:pull": "tools/db/pull-prod.sh",
+    "typecheck": "npm --prefix web run typecheck"
+  }
+}

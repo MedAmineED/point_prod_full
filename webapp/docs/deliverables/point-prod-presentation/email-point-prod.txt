@@ -1,0 +1,59 @@
+Objet : Point Prod — présentation de votre espace et du fonctionnement
+
+Bonjour Aymen,
+
+Le système Point Prod est désormais disponible pour centraliser et suivre la production de nos activités. Votre espace vous permet de consulter les résultats, de publier le point prod et de suivre le bon fonctionnement du robot.
+
+Le robot récupère les ventes depuis Salesforce, les leads depuis Diabolocom et l’indicateur de performance depuis Grafana. Ces données alimentent le brouillon ; leur diffusion dans le point prod publié reste soumise à une publication.
+
+Accès : https://point-prod.nrjcallcenter.com
+
+1. Votre tableau de bord
+
+Le tableau de bord donne une vue d’ensemble de la production publiée : leads, ventes, clients, cybersécurité, taux de transformation et indicateur Grafana. Il permet également de suivre l’évolution des résultats et les dernières extractions.
+
+Le TR du point prod correspond au nombre de clients divisé par le nombre de leads. L’indicateur TR_GRAFANA reprend, séparément, la valeur issue de Grafana.
+
+[Capture 1 : 01-tableau-de-bord.jpg]
+
+2. Le brouillon et la publication
+
+La page « Brouillon » affiche les données actualisées après chaque passage du robot. Vous pouvez choisir une date, consulter les résultats par équipe et par agent, et rechercher un agent.
+
+Après vérification, cliquez sur « Publier », puis confirmez. Si la journée a déjà été publiée, utilisez « Republier » pour actualiser la version partagée. Chaque publication ou republication déclenche la notification des destinataires configurés.
+
+[Capture 2 : 02-brouillon-publication.jpg]
+
+3. Le point prod publié
+
+Cette page, séparée du brouillon, présente les chiffres de la dernière publication, avec le nom de la personne ayant publié et la date de publication.
+
+Les nouvelles extractions ne modifient pas automatiquement cette version : elle reste inchangée jusqu’à la prochaine republication. Le bouton « Copier le lien public » permet de partager l’affichage du jour avec les équipes, depuis les réseaux autorisés.
+
+[Capture 3 : 03-point-prod-publie.jpg]
+
+4. Votre liste détaillée des ventes
+
+La page « Liste des ventes » présente les enregistrements importés pour l’activité et la date sélectionnées : agent, vente, téléphone, offre, fournisseur, statut et type.
+
+Cet accès détaillé est réservé à votre compte. La liste est consultable en lecture seule.
+
+[Capture 4 : 04-liste-des-ventes.jpg]
+
+5. L’historique du robot
+
+La page « Extractions » permet de vérifier chaque passage du robot : heure, durée, résultat, sources traitées, données reçues et nouvelles ventes ajoutées.
+
+Les statuts « Réussi », « Partiel » et « Échec » permettent de repérer rapidement un incident et la source concernée.
+
+[Capture 5 : 05-historique-robot.jpg]
+
+Au quotidien, le parcours est simple : consulter le brouillon, vérifier les chiffres, publier ou republier, puis consulter la version publiée. L’historique des extractions permet de contrôler que les dernières données ont bien été récupérées.
+
+La connexion se fait avec votre matricule et votre mot de passe habituel.
+
+Bien cordialement,
+
+Amine
+
+Captures du 4 novembre 2026, réalisées sur une copie en lecture seule de l’interface déployée avec les données relevées à 13 h 07 (heure de Tunis). Les noms des opportunités et les numéros de téléphone clients ont été masqués ; les références des ventes sont tronquées.

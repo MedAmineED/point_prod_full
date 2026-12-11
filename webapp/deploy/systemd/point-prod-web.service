@@ -1,0 +1,18 @@
+# Point Prod dashboard (Next.js). Listens on 127.0.0.1 only; Apache proxies the site to it.
+[Unit]
+Description=Point Prod dashboard
+After=network.target point-prod-api.service
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/point-prod/web
+ExecStart=/usr/bin/node /var/www/point-prod/node_modules/next/dist/bin/next start -p __WEB_PORT__ -H 127.0.0.1
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=point-prod-web
+
+[Install]
+WantedBy=multi-user.target

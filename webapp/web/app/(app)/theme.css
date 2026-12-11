@@ -1,0 +1,205 @@
+/* Point Prod, signed-in app: "the production floor".
+   A dark ink control rail, flat ruled panels instead of floating cards, scoreboard titles,
+   rectangular status marks, and one colour per activity so their screens never blur together.
+   Every rule is scoped to .shell: the public point prod pages (outside the shell) are untouched. */
+
+/* ---------- Activity accents ---------- */
+
+.shell [data-accent], .shell[data-accent] { --acc: var(--brand); --acc-soft: var(--brand-soft); }
+.shell [data-accent='teal'] { --acc: var(--teal); --acc-soft: var(--teal-soft); }
+.shell [data-accent='indigo'] { --acc: var(--indigo); --acc-soft: var(--indigo-soft); }
+.shell [data-accent='plum'] { --acc: var(--plum); --acc-soft: var(--plum-soft); }
+.shell [data-accent='green'] { --acc: var(--green); --acc-soft: var(--green-soft); }
+
+/* ---------- Shell and rail ---------- */
+
+.shell {
+  --rail-bg: #141c28;
+  --rail-ink: #e9edf3;
+  --rail-ink-2: #9aa6b6;
+  --rail-ink-3: #66727f;
+  --rail-line: #243041;
+  --rail-hover: #1c2634;
+  --panel-radius: 10px;
+  --control-radius: 7px;
+  --control-height: 38px;
+  background: linear-gradient(to right, var(--rail-bg) var(--rail-width), var(--bg) var(--rail-width));
+}
+html[data-theme='dark'] .shell { --rail-bg: #0b1017; --rail-line: #1b2430; --rail-hover: #131b25; }
+
+.shell .rail { background: var(--rail-bg); border-right: 0; color: var(--rail-ink); gap: 18px; padding: 18px 12px 14px; scrollbar-color: var(--rail-line) transparent; }
+.shell .rail-brand { display: flex; align-items: center; gap: 11px; padding: 0 6px 14px; text-decoration: none; border-bottom: 1px solid var(--rail-line); }
+.shell .rail-brand img { border-radius: 9px; background: #fff; }
+.shell .rail-brand > span { display: grid; }
+.shell .rail-brand .brand-mark { color: #fff; font-size: 25px; }
+.shell .rail-brand-sub { color: var(--rail-ink-3); font-size: 12.5px; margin-top: 2px; }
+
+.shell .rail-nav, .shell .rail-section { display: grid; gap: 1px; }
+.shell .rail-group { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: 12px; font-weight: 600; color: var(--rail-ink-3); }
+.shell .rail-group b { font-family: var(--font-board); font-size: 15px; font-weight: 700; color: var(--rail-ink-2); }
+
+.shell .rail-link { color: var(--rail-ink-2); border-radius: var(--control-radius); padding: 8px 10px; font-size: 14.5px; }
+.shell .rail-link svg { color: var(--rail-ink-3); }
+.shell .rail-link:hover { background: var(--rail-hover); color: var(--rail-ink); }
+.shell .rail-link:hover svg { color: var(--rail-ink-2); }
+.shell .rail-link[aria-current='page'] { color: #fff; }
+.shell .rail-link[aria-current='page'] svg { color: var(--brand); }
+.shell .rail-pill { background: var(--rail-hover); border-radius: var(--control-radius); box-shadow: inset 3px 0 0 var(--brand); }
+
+/* An activity: its tile, its name, and the robot's last word on it. */
+.shell .rail-activity + .rail-activity { margin-top: 4px; }
+.shell .rail-activity-choice { display: flex; align-items: center; gap: 11px; padding: 7px 8px; border-radius: 9px; color: var(--rail-ink-2); text-decoration: none; transition: background 0.15s; }
+.shell .rail-activity-choice:hover { background: var(--rail-hover); }
+.shell .rail-activity[data-selected] > .rail-activity-choice { background: var(--rail-hover); color: #fff; box-shadow: inset 0 0 0 1px var(--rail-line); }
+.shell .rail-tile { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: color-mix(in srgb, var(--acc) 22%, var(--rail-bg)); color: color-mix(in srgb, var(--acc) 60%, #fff); font-family: var(--font-board); font-weight: 800; font-size: 16px; letter-spacing: 0.02em; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 45%, transparent); }
+.shell .rail-activity[data-selected] .rail-tile { background: var(--acc); color: #fff; box-shadow: none; }
+.shell .rail-activity-text { display: grid; min-width: 0; flex: 1; }
+.shell .rail-activity-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell .rail-activity-run { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rail-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell .rail-activity-run::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--rail-ink-3); }
+.shell .rail-activity-run[data-status='SUCCESS']::before { background: #4fcf8d; }
+.shell .rail-activity-run[data-status='PARTIAL']::before { background: #e6b443; }
+.shell .rail-activity-run[data-status='FAILED']::before { background: #ff8576; }
+.shell .rail-activity-run[data-status='RUNNING']::before { background: #8ea2ff; animation: pulse 1.6s var(--ease) infinite; color: #8ea2ff; }
+.shell .rail-badge { flex: none; padding: 0 5px; border-radius: 4px; font-size: 10.5px; letter-spacing: 0; text-transform: none; background: color-mix(in srgb, #e6b443 22%, transparent); color: #f0c766; }
+.shell .rail-activity-views { margin: 4px 0 6px 24px; padding-left: 14px; border-left: 2px solid color-mix(in srgb, var(--acc) 55%, transparent); }
+.shell .rail-sublink { padding: 6px 10px; font-size: 13.5px; }
+.shell .rail-sublink .rail-pill { box-shadow: inset 3px 0 0 var(--acc); }
+.shell .rail-sublink[aria-current='page'] svg { color: var(--acc); }
+.shell .rail-placeholder span { background: var(--rail-line); }
+
+.shell .rail-foot { display: flex; align-items: center; gap: 4px; margin-top: auto; padding: 12px 4px 0; border-top: 1px solid var(--rail-line); }
+.shell .rail-user { flex: 1; min-width: 0; padding: 6px; border-radius: 8px; }
+.shell .rail-user:hover, .shell .rail-user[aria-current='page'] { background: var(--rail-hover); }
+.shell .rail-user strong { color: var(--rail-ink); font-size: 13.5px; }
+.shell .rail-user span span { color: var(--rail-ink-3); font-size: 12px; }
+.shell .rail-foot .avatar { width: 32px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--brand) 25%, var(--rail-bg)); color: #f3d68a; }
+.shell .rail-foot .icon-btn { color: var(--rail-ink-3); width: 32px; height: 32px; }
+.shell .rail-foot .icon-btn:hover { background: var(--rail-hover); color: var(--rail-ink); }
+
+/* ---------- Page header: a scoreboard title, the activity's colour as its signature ---------- */
+
+.shell .main { padding-top: 26px; }
+.shell .page-head { align-items: flex-end; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.shell .page-head h1 { font-family: var(--font-board); font-weight: 800; font-size: clamp(32px, 3vw, 42px); line-height: 0.95; letter-spacing: 0.005em; }
+.shell .page-head p { margin-top: 8px; font-size: 14.5px; }
+.shell .page-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13.5px; color: var(--acc, var(--brand)); }
+.shell .page-eyebrow::before { content: ''; width: 14px; height: 14px; border-radius: 4px; background: var(--acc, var(--brand)); }
+.shell .main[data-accent] .page-head { border-bottom-color: color-mix(in srgb, var(--acc) 45%, var(--line)); box-shadow: 0 1px 0 color-mix(in srgb, var(--acc) 45%, var(--line)); }
+/* With a section nav (tabs) right under it, the header gives its rule to the tabs. */
+.shell .page-head:has(+ .tabs), .shell .page-head:has(+ nav[aria-label='Choisir une activité']) { border-bottom: 0; box-shadow: none; padding-bottom: 4px; }
+
+/* ---------- Panels: flat and ruled, the hierarchy comes from lines, not shadows ---------- */
+
+.shell .panel, .shell .board { border-radius: var(--panel-radius); box-shadow: none; border-color: var(--line); }
+.shell .panel-head { background: linear-gradient(var(--surface), var(--surface)); padding: 12px 16px; }
+.shell .panel-head h2 { font-size: 15.5px; font-weight: 700; letter-spacing: -0.005em; }
+.shell .empty { padding: 36px 24px; }
+.shell .empty-icon { border-radius: 10px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.shell .empty strong { font-size: 16px; }
+
+/* ---------- Controls ---------- */
+
+.shell .btn { min-height: var(--control-height); border-radius: var(--control-radius); padding: 0 14px; font-size: 14px; }
+.shell .btn-small { min-height: 30px; padding: 0 10px; font-size: 13px; border-radius: 6px; }
+.shell .btn-quiet { padding: 0 10px; }
+.shell .btn-primary { background: var(--ink); border-color: var(--ink); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--brand) 70%, transparent); }
+.shell .btn-primary:hover { background: color-mix(in srgb, var(--ink) 88%, var(--brand)); }
+.shell .icon-btn { border-radius: var(--control-radius); }
+
+.shell .input, .shell .select, .shell textarea.input { min-height: var(--control-height); border-radius: var(--control-radius); padding: 7px 11px; font-size: 14px; background-color: var(--surface); border-color: var(--line); }
+.shell .input:hover, .shell .select:hover { border-color: color-mix(in srgb, var(--ink-3) 60%, var(--line)); }
+.shell .input:focus, .shell .select:focus { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); }
+/* One chevron for every select, drawn in the ink colour, instead of each browser's own. */
+.shell select.select, .shell select.input {
+  appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 20 20' fill='none' stroke='%238a95a5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+.shell input[type='date'].input { font-variant-numeric: tabular-nums; }
+.shell .field > span { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.shell .search .input { padding-left: 34px; }
+
+.shell .switch { width: 34px; height: 20px; border-radius: 6px; }
+.shell .switch::after { border-radius: 4px; }
+
+/* Chips read as keys on a board: square-ish, the selected one inked. */
+.shell .chip { border-radius: var(--control-radius); padding: 5px 12px; font-size: 13.5px; font-weight: 500; }
+.shell .chip[aria-pressed='true'] { box-shadow: inset 0 -2px 0 var(--brand); }
+.shell .segmented { border-radius: 9px; padding: 3px; box-shadow: inset 0 0 0 1px var(--line); }
+.shell .segmented button { border-radius: 6px; }
+
+.shell .tabs { gap: 0; margin-bottom: 18px; }
+.shell .tab { padding: 10px 16px 11px; font-size: 14px; border-bottom-width: 2px; }
+.shell .tab[aria-selected='true'], .shell .tab[aria-current='page'] { border-bottom-color: var(--acc, var(--brand)); }
+
+/* ---------- Status marks: a coloured bar and a word, not a pill with a dot ---------- */
+
+.shell .tag { border-radius: 4px; padding: 2px 8px 2px 7px; font-size: 12.5px; font-weight: 600; gap: 6px; line-height: 1.35; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
+.shell .tag::before { width: 3px; height: 11px; border-radius: 1px; }
+.shell .tag-plain { box-shadow: inset 0 0 0 1px var(--line); background: var(--sunk); color: var(--ink-2); }
+.shell .tag-plain::before { display: none; }
+
+.shell .avatar { border-radius: 8px; }
+
+/* ---------- Day board ---------- */
+
+.shell .board-top { padding: 12px 18px; }
+.shell .board-date strong { font-family: var(--font-board); font-size: 22px; font-weight: 800; letter-spacing: 0.01em; }
+/* Each indicator is announced by a short bar in its colour above its label. */
+.shell .tally { padding: 18px 18px 16px; }
+.shell .tally::before { content: ''; position: absolute; top: 0; left: 18px; width: 26px; height: 3px; border-radius: 0 0 2px 2px; background: var(--ind); }
+.shell .tally-label { font-size: 13.5px; color: var(--ink-2); }
+.shell .tally-label i { display: none; }
+.shell .tally[aria-pressed='true'] { background: color-mix(in srgb, var(--ind-soft) 70%, var(--surface)); }
+.shell .tally[aria-pressed='true']::before { width: 100%; left: 0; height: 3px; border-radius: 0; }
+.shell .tally[aria-pressed='true']::after { display: none; }
+.shell .tally-delta { font-size: 12.5px; }
+.shell .kpi-band { background: var(--surface); padding: 10px 14px; }
+.shell .kpi-chip { border-radius: 8px; box-shadow: inset 3px 0 0 var(--ind); border-color: color-mix(in srgb, var(--ind) 20%, var(--line)); }
+.shell .trend { background: var(--surface); }
+.shell .strip-day[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--line), inset 0 -2px 0 var(--ind); }
+
+/* ---------- Tables: a ledger ---------- */
+
+.shell .pp-table th { background: var(--sunk); color: var(--ink-3); font-size: 12px; font-weight: 600; padding-top: 9px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+.shell .pp-table th[aria-sort] button { color: var(--ink); }
+.shell .pp-table td { padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
+.shell .pp-table tbody tr { transition: background 0.12s; }
+.shell .pp-table tbody tr:hover td { background: color-mix(in srgb, var(--sunk) 70%, var(--surface)); }
+.shell .pp-table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--acc, var(--brand)); }
+.shell .pp-table tfoot td { background: var(--sunk); border-top: 1px solid var(--ink); font-size: 14px; }
+.shell .rank { font-size: 18px; border-radius: 6px; }
+.shell tr.is-top .rank { background: var(--gold-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent); }
+.shell .bar-cell .bar { height: 5px; border-radius: 2px; }
+.shell .bar-cell .bar i { border-radius: 2px; }
+
+/* ---------- Dialogs and drawers ---------- */
+
+.shell .dialog-card, .shell .drawer { border-radius: 12px; }
+.shell .drawer { border-radius: 0; border-left: 1px solid var(--line); }
+.shell .dialog-card { border: 1px solid var(--line); }
+.shell .dialog-card h2, .shell .drawer-head h2 { font-size: 19px; }
+.shell .toast { border-radius: 8px; }
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 860px) {
+  .shell { background: var(--bg); }
+  .shell .topbar { background: var(--rail-bg); border-bottom: 0; }
+  .shell .topbar .brand-mark { color: #fff; }
+  .shell .topbar .icon-btn { color: var(--rail-ink); }
+  .shell .topbar .icon-btn:hover { background: var(--rail-hover); }
+  .shell .topbar .brand img { background: #fff; }
+}
+
+/* Panels laid out side by side in a grid start on the same line: the vertical gap between
+   stacked panels only applies when they follow each other in the page flow. */
+.shell :is([class*='grid'], [class*='side'], [class*='access'], .team-board) > :is(.panel, .board) { margin-top: 0; }
+
+/* On wide screens the content column stays centred in the space right of the rail
+   instead of hugging the rail and leaving an empty band on the right. */
+.shell .main { width: 100%; max-width: 1520px; justify-self: center; }

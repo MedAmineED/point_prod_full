@@ -1,0 +1,74 @@
+{
+  "name": "ncc-tunis-b2b-daily-sales",
+  "description": "Ventes du jour B2B, NCC - Tunis : équipe « Sales - Mkt - KAM  - Strat » (deux espaces avant le dernier tiret, comme dans Salesforce), tous les types d'enregistrement (« Toutes »). Les autres filtres gardent la valeur du rapport (Site d'affectation forcé à NCC - Tunis comme les autres rapports).",
+  "reportId": "00OAM000000L2D32AK",
+  "filters": [
+    {
+      "index": 0,
+      "label": "Equipe",
+      "values": ["Sales - Mkt - KAM  - Strat"]
+    },
+    {
+      "index": 1,
+      "label": "Type d'enregistrement de l'opportunité",
+      "values": [
+        "France : Opportunité Box",
+        "France : Opportunité Energie",
+        "France : Opportunité Assurance Habitation",
+        "France : Opportunité Courrier",
+        "Espagne : Opportunité Energie",
+        "France : Opportunité Vidéosurveillance",
+        "France : Opportunité Mobile",
+        "France : Opportunité Assurance Affinitaire",
+        "Espagne : Opportunité Box",
+        "France : Opportunité Prêt Immobilier",
+        "Italie : Opportunité Energie",
+        "Italie : Opportunité Box",
+        "Italie : Opportunité Mobile",
+        "France : Opportunité Déménagement",
+        "Espagne : Opportunité Mobile",
+        "Espagne : Opportunité Assurance Affinitaire",
+        "Espagne : Opportunité Assurance Habitation",
+        "Italy : Opportunité Assurance Habitation",
+        "Italie : Opportunité TV",
+        "Espagne : Opportunité TV",
+        "France : Opportunité Mobilité (Action Logement)",
+        "Italie : Opportunité Assurance Affinitaire",
+        "France : Opportunité Maintenance Habitation",
+        "France : Opportunité Expérimental",
+        "Espagne : Opportunité Expérimental",
+        "Italie : Opportunité Expérimental",
+        "Italian Carbon Compensation Opportunity",
+        "Italy Cybersecurity Opportunity",
+        "Spain Cybersecurity Opportunity",
+        "France : Opportunité Prévoyance",
+        "France : Opportunité RC Pro",
+        "France : Opportunité MRP",
+        "France : Opportunité RC Décennale",
+        "France : Opportunité Compensation Carbone",
+        "France : Opportunité Thermostat",
+        "France : Opportunité Cybersécurité",
+        "France : Opportunité Produits Bancaires",
+        "France : Opportunité Assurance Auto",
+        "France : Opportunité Assurance Santé",
+        "Spanish Carbon Compensation Opportunity"
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Site d'affectation",
+      "values": ["NCC - Tunis"]
+    }
+  ],
+  "idColumn": {
+    "column": "OPPORTUNITY_NAME",
+    "header": "Opportunity Id"
+  },
+  "columns": [],
+  "rawColumns": [
+    {
+      "label": "Nom du compte",
+      "header": "Account Id"
+    }
+  ]
+}

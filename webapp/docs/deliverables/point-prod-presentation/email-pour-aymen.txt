@@ -1,0 +1,22 @@
+Objet : Présentation de Point Prod et guide d’utilisation
+
+Bonjour Aymen,
+
+Le système Point Prod est désormais disponible à l’adresse suivante :
+https://point-prod.nrjcallcenter.com
+
+Il centralise les données de Salesforce, Diabolocom et Grafana pour suivre la production par activité, équipe et agent.
+
+Votre espace vous permet de :
+- consulter les données actualisées dans la page « Brouillon » ;
+- publier ou republier le point prod après vérification des chiffres ;
+- consulter la version publiée dans une page séparée ;
+- accéder à la liste détaillée des ventes, réservée à votre compte ;
+- suivre les passages du robot et les éventuels incidents dans « Extractions ».
+
+Les nouvelles extractions alimentent le brouillon. La version publiée conserve les chiffres de la dernière publication jusqu’à ce que vous décidiez de la republier.
+
+Vous trouverez en pièce jointe un guide illustré avec les captures de votre interface et les étapes à suivre. La connexion se fait avec votre matricule et votre mot de passe habituel.
+
+Bien cordialement,
+Amine

@@ -1,0 +1,30 @@
+# Dependencies and builds
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+
+# Secrets: real env files (the .env.example files are kept), Google service account keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+gen-lang-client-*.json
+google_api/
+
+# Browser sessions of the robot (signed-in Salesforce / Diabolocom profiles)
+.browser-profile/
+
+# Extracted data and logs (customer phone numbers, agent names)
+output/
+logs/
+
+# Server access tools and one-off data scripts, download archives
+/bridge/
+*.tgz
+
+# Staff personal data (production copies live on the server)
+webapp/api/config/employees-import.json
+webapp/api/config/initial-users.json
+webapp/api/config/rosters/

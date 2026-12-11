@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+web/next-env.d.ts
+
+# Secrets and private data: never committed
+.env
+.env.*
+!.env.example
+google_api/*.json
+api/.seed-codes.txt
+bridge/.env
+personel.xlsx
+**/credentials/
+
+# Browser sessions, extraction output, robot runtime
+**/.browser-profile/
+**/output/
+robot/logs/
+robot/.execution.lock/
+
+# Local scratch
+tmp/
+.superpowers/
+.claude/settings.local.json

@@ -1,0 +1,37 @@
+{
+  "description": "Activities created by the seed (all of them) or by `npm run activity:register -- <slug>` (one of them). Only new rows are created: names, descriptions and settings belong to the admins once an activity exists. `definition` is a calculation key of src/activities/definitions/registry.ts; `testMode` flags an activity whose figures are not production ones yet.",
+  "activities": [
+    {
+      "slug": "telco",
+      "name": "Telco",
+      "definition": "telco",
+      "description": "Box, Mobile et Cybersécurité",
+      "testMode": false,
+      "teams": [{ "slug": "ncc-box-conquest", "name": "Équipe 1" }]
+    },
+    {
+      "slug": "conquest-energy",
+      "name": "Conquest Energy",
+      "definition": "energy",
+      "description": "Énergie et compensation carbone",
+      "testMode": true,
+      "teams": []
+    },
+    {
+      "slug": "inbound-energy",
+      "name": "Inbound Energy",
+      "definition": "inbound-energy",
+      "description": "Inbound énergie IVR1 : compensation carbone, assurance affinitaire, Voltalis, Proxy",
+      "testMode": true,
+      "teams": [{ "slug": "amine", "name": "Team Amine" }, { "slug": "hamza", "name": "Team Hamza" }]
+    },
+    {
+      "slug": "b2b",
+      "name": "B2B",
+      "definition": "b2b",
+      "description": "B2B énergie NCC - Tunis : lead transfert / entrant, TR par client",
+      "testMode": true,
+      "teams": [{ "slug": "b2b-ncc", "name": "Équipe B2B" }]
+    }
+  ]
+}

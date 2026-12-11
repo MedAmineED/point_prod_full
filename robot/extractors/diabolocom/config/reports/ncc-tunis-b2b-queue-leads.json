@@ -1,0 +1,17 @@
+{
+  "name": "ncc-tunis-b2b-queue-leads",
+  "description": "Agent performance inbound « By queue », today, group FR_NCC_Tunis: calls handled per agent on the two B2B queues. FR_B2B_InternalTransfer = lead transfert, FR_B2B_ppc_Inbound = lead entrant.",
+  "apiPath": "/api/statistic-cold/report/agent-performance-inbound/queue/",
+  "period": "today",
+  "groups": ["FR_NCC_Tunis"],
+  "onlyActive": false,
+  "grouping": true,
+  "queues": ["FR_B2B_InternalTransfer", "FR_B2B_ppc_Inbound"],
+  "dateColumn": "Date",
+  "columns": [
+    { "field": "agentName", "header": "Agent" },
+    { "field": "queueName", "header": "Queue" },
+    { "field": "handledAsMaster", "header": "Handled calls" },
+    { "field": "callsPresented", "header": "Presented calls" }
+  ]
+}
