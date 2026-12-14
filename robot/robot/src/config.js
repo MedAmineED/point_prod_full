@@ -2,10 +2,12 @@ import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { KINDS, knownKinds } from './kinds.js';
+import { SESSION_MODULE } from './sessions.js';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const isHHMM = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value));
 const isDirectory = (dir) => { try { return statSync(dir).isDirectory(); } catch { return false; } };
+const isFile = (file) => { try { return statSync(file).isFile(); } catch { return false; } };
 const isTimeZone = (zone) => { try { new Intl.DateTimeFormat('en-GB', { timeZone: zone }); return true; } catch { return false; } };
 
 // Every message starts with where the problem is, so a wrong robot.json is fixed in one look.
@@ -43,6 +45,7 @@ function validateSource(source, where, projectRoot, fail) {
   if (!(source.kind in KINDS)) fail(where, `unknown "kind" ${JSON.stringify(source.kind)} (known kinds: ${knownKinds().join(', ')})`);
   if (!isText(source.workspace)) fail(where, '"workspace" must be the extractor folder relative to the project root');
   if (!isDirectory(path.join(projectRoot, source.workspace))) fail(where, `"workspace" ${source.workspace} is not a directory under ${projectRoot}`);
+  if (!isFile(path.join(projectRoot, source.workspace, SESSION_MODULE))) fail(where, `"workspace" ${source.workspace} has no ${SESSION_MODULE.replace(/\\/g, '/')} (the extractor's session module)`);
   if (!isText(source.report)) fail(where, '"report" must name a report of the extractor');
   const fields = source.fields;
   if (!fields || typeof fields !== 'object' || Object.keys(fields).length === 0) fail(where, '"fields" must map payload keys to extractor headers');

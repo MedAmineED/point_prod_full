@@ -48,6 +48,7 @@ test('errors name the job and the source', () => {
   assert.throws(check((c) => { c.jobs.push({ team: 't', sources: [] }); }), /job #2: "activity" is required/);
   assert.throws(check((c) => { c.jobs[0].sources[0].kind = 'calls'; }), /job "telco" source "grafana": unknown "kind" "calls" \(known kinds: sales, leads, queueLeads, kpis\)/);
   assert.throws(check((c) => { c.jobs[0].sources[0].workspace = 'extractors/nowhere'; }), /source "grafana": "workspace" extractors\/nowhere is not a directory under/);
+  assert.throws(check((c) => { c.jobs[0].sources[0].workspace = 'robot'; }), /source "grafana": "workspace" robot has no src\/session.js \(the extractor's session module\)/);
   assert.throws(check((c) => { delete c.jobs[0].sources[0].report; }), /source "grafana": "report"/);
   assert.throws(check((c) => { c.jobs[0].sources[0].fields = {}; }), /source "grafana": "fields" must map payload keys/);
   assert.throws(check((c) => { c.jobs[0].sources[0].fields.key = []; }), /field "key" must be a header or a list of headers/);
@@ -60,7 +61,8 @@ test('loadRobotConfig reads config/robot.json and resolves workspaces under the 
   const robot = path.join(project, 'robot');
   try {
     await mkdir(path.join(robot, 'config'), { recursive: true });
-    await mkdir(path.join(project, 'extractors', 'grafana'), { recursive: true });
+    await mkdir(path.join(project, 'extractors', 'grafana', 'src'), { recursive: true });
+    await writeFile(path.join(project, 'extractors', 'grafana', 'src', 'session.js'), 'export const openSession = async () => ({});');
     await writeFile(path.join(robot, 'config', 'robot.json'), JSON.stringify(valid()));
     assert.equal((await loadRobotConfig(robot)).jobs[0].activity, 'telco');
     await writeFile(path.join(robot, 'config', 'robot.json'), '{ not json');

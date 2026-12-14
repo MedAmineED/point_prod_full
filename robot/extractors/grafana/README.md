@@ -1,6 +1,6 @@
 # extractors/grafana
 
-Reads KPI values (TR, QoS) from Grafana dashboards with Puppeteer. Everything that can change lives in `config/`, not in code. Package `@sales-automation/extractor-grafana`; the robot runs it as the `kpis` source (see `robot/README.md`).
+Reads KPI values (TR, QoS) from Grafana dashboards with Puppeteer. Everything that can change lives in `config/`, not in code. Package `@sales-automation/extractor-grafana`; the robot uses it as the `kpis` source through `src/session.js` (one session for every activity of a pass; `src/index.js` is the command line on top of it) (see `robot/README.md`).
 
 ## How it works
 

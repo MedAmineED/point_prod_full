@@ -7,8 +7,12 @@ import { blockedMessage } from './signinGuard.js';
 
 const isInApp = (page, appUrl) => page.url().startsWith(appUrl) && page.url().includes('/lightning/');
 
-// How a refused verification code is handled: a pause, then a fresh code, at most `times` more times.
-export const DEFAULT_VERIFICATION_RETRY = { times: 2, delayMs: 10_000 };
+// A refused verification code is tried once more, after a pause, with a fresh code: two attempts in all,
+// ten seconds apart. Salesforce tolerates two spaced attempts; a burst of them gets the account blocked.
+export const DEFAULT_VERIFICATION_RETRY = { times: 1, delayMs: 10_000 };
+
+// How often the page is looked at while a sign-in step is awaited.
+export const POLL_MS = 500;
 
 // The message Salesforce shows on its login or verification page when it refuses a sign-in.
 async function shownError(page) {
@@ -20,6 +24,8 @@ async function shownError(page) {
     })
     .catch(() => null);
 }
+
+const has = (page, selector) => page.$(selector).then(Boolean, () => false);
 
 // Puppeteer loses the page while Salesforce reloads it (the verification page reloads once after the
 // password is accepted); the step is simply done again on the new document.
@@ -59,6 +65,38 @@ export async function submitVerificationCode(page, selectors, getCode, retry = D
   }
 }
 
+/**
+ * Where the sign-in stands after a submit: 'app' (signed in), 'verification' (a code is asked for),
+ * 'login' (the login form shows again), or null when none of them showed within timeoutMs. Each of
+ * them comes after a navigation of its own, so the page is watched every POLL_MS rather than looked
+ * at once: a single look can fall between two navigations and miss the verification page.
+ */
+export async function signInStep(page, { appUrl, selectors }, timeoutMs, wait = sleep) {
+  const polls = Math.ceil(timeoutMs / POLL_MS);
+  for (let poll = 0; ; poll++) {
+    if (page.url().startsWith(appUrl)) return 'app';
+    if (await has(page, selectors.verificationInput)) return 'verification';
+    if ((await has(page, selectors.username)) || (await has(page, selectors.password))) return 'login';
+    if (poll >= polls) return null;
+    await wait(POLL_MS);
+  }
+}
+
+async function notInApp(page) {
+  const shown = await shownError(page);
+  return new Error(`salesforce: sign-in did not reach the app (stopped at ${page.url()}${shown ? `, page says: "${shown}"` : ''})`);
+}
+
+/** Waits for the redirects that follow an accepted sign-in to land in the app; throws when they do not. */
+export async function waitForApp(page, { appUrl }, timeoutMs, wait = sleep) {
+  const polls = Math.ceil(timeoutMs / POLL_MS);
+  for (let poll = 0; ; poll++) {
+    if (page.url().startsWith(appUrl)) return;
+    if (poll >= polls) throw await notInApp(page);
+    await wait(POLL_MS);
+  }
+}
+
 // The password was sent and the sign-in still failed: keep a screenshot for the diagnosis and
 // block every new attempt until a person has looked (see auth/signinGuard.js).
 async function failedAttempt(page, guard, err) {
@@ -78,6 +116,7 @@ async function failedAttempt(page, guard, err) {
 export async function loginSalesforce(browser, config, getCode, guard = null) {
   const page = await newPage(browser);
   const { selectors } = config;
+  const timeoutMs = browser.defaultTimeoutMs;
 
   await page.goto(`${config.appUrl}/lightning/page/home`, { waitUntil: 'domcontentloaded' });
   if (isInApp(page, config.appUrl)) {
@@ -108,17 +147,18 @@ export async function loginSalesforce(browser, config, getCode, guard = null) {
   try {
     await submitAndWait(page, selectors.passwordSubmit ?? selectors.submit);
 
-    if (await page.$(selectors.verificationInput)) {
+    const step = await signInStep(page, config, timeoutMs);
+    if (step === 'verification') {
       log.info('salesforce: verification code requested');
       const retry = { ...DEFAULT_VERIFICATION_RETRY, ...config.verificationRetry };
       await submitVerificationCode(page, selectors, getCode, retry);
-    }
-
-    await page.waitForFunction((appUrl) => location.href.startsWith(appUrl), {}, config.appUrl).catch(() => {});
-    if (!page.url().startsWith(config.appUrl)) {
+    } else if (step === 'login') {
       const shown = await shownError(page);
-      throw new Error(`salesforce: sign-in did not reach the app (stopped at ${page.url()}${shown ? `, page says: "${shown}"` : ''})`);
+      throw new Error(`salesforce: sign-in refused${shown ? ` (page says: "${shown}")` : ''} (stopped at ${page.url()})`);
+    } else if (step === null) {
+      throw await notInApp(page);
     }
+    await waitForApp(page, config, timeoutMs);
   } catch (err) {
     await failedAttempt(page, guard, err);
     throw err;

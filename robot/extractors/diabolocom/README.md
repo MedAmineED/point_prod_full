@@ -1,6 +1,6 @@
 # extractors/diabolocom
 
-Extracts Diabolocom statistics reports (for example *Statistics reports → Agents productivity*) with Puppeteer. Everything that can change lives in `config/`, not in code. Package `@sales-automation/extractor-diabolocom`; the robot runs it as the `leads` source (inbound calls per agent, see `robot/README.md`).
+Extracts Diabolocom statistics reports (for example *Statistics reports → Agents productivity*) with Puppeteer. Everything that can change lives in `config/`, not in code. Package `@sales-automation/extractor-diabolocom`; the robot uses it as the `leads` source through `src/session.js` (one session for every activity of a pass; `src/index.js` is the command line on top of it) (inbound calls per agent, see `robot/README.md`).
 
 ## How it works
 

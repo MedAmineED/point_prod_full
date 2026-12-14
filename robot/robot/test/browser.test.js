@@ -4,7 +4,7 @@ import os from 'node:os';
 import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { launchBrowser } from '@sales-automation/shared/browser';
+import { launchBrowser, waitForManualSignIn } from '@sales-automation/shared/browser';
 
 test('browser mode can be overridden for unattended hosts without changing Windows defaults', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'browser-mode-'));
@@ -29,4 +29,9 @@ test('browser mode can be overridden for unattended hosts without changing Windo
   assert.equal(launched.headless, false);
   process.env.CHROME_HEADLESS = 'invalid';
   await assert.rejects(launchBrowser(config, root), /CHROME_HEADLESS/);
+});
+
+test('under the robot nobody is at the window: a failed sign-in is an error at once', async () => {
+  const page = { url: () => 'https://example.test/login' };
+  await assert.rejects(waitForManualSignIn(page, async () => false, 0), /nobody is at the browser window.*example\.test\/login/);
 });

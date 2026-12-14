@@ -4,20 +4,25 @@ Extracts each activity's data of the day and sends it to the Point Prod API (`PO
 This repository is the robot part of the Point Prod project; the API and dashboard live in the main repository.
 
 ```
-robot ──runs──> extractors/salesforce   (sales)
-          ├───> extractors/diabolocom   (leads = inbound calls)
-          └───> extractors/grafana      (KPIs: TR_GRAFANA, QOS_GRAFANA)
-      ──sends──> https://point-prod.nrjcallcenter.com/api   (one job per activity: telco, conquest-energy)
+robot ── one pass ──> activity telco ─────────┐  sources read from shared sessions, one per site:
+                      activity conquest-energy ├──> extractors/salesforce   (sales)        Salesforce session
+                      activity inbound-energy  │    extractors/diabolocom   (leads, calls)  Diabolocom session
+                      activity b2b ────────────┘    extractors/grafana      (KPIs)          Grafana session
+      ── sends ──> https://point-prod.nrjcallcenter.com/api   (each activity sent before the next one starts)
 ```
 
 | Folder | What it does |
 | --- | --- |
-| `robot/` | Runs the jobs of `robot/config/robot.json` (one per activity), maps the extractors' output and sends it; see `robot/README.md` |
-| `extractors/salesforce` | Puppeteer Salesforce extractor (2FA code read from login-tools) |
-| `extractors/diabolocom` | Puppeteer Diabolocom extractor (agent productivity) |
-| `extractors/grafana` | Puppeteer Grafana extractor (panel query or displayed percent) |
+| `robot/` | Runs the pass over the jobs of `robot/config/robot.json` (one per activity), maps the extractors' output and sends it; see `robot/README.md` |
+| `extractors/salesforce` | Puppeteer Salesforce extractor (2FA code read from login-tools): `src/session.js` is the session the robot uses, `src/index.js` its command line |
+| `extractors/diabolocom` | Puppeteer Diabolocom extractor (agent productivity, calls per queue), same layout |
+| `extractors/grafana` | Puppeteer Grafana extractor (panel query or displayed percent), same layout |
 | `shared/` | Browser, config loading, CLI, logging and output helpers |
-| `deploy/windows/` | Task Scheduler launchers: `run-activity.cmd <job>`, `run-telco.cmd`, `run-energy.cmd` |
+| `deploy/windows/` | Task Scheduler launchers: `run-robot.cmd` (the pass), `run-activity.cmd <job>` (one activity), the task `Point Prod - Robot.xml` |
+
+## One session per site
+
+A pass opens each site once (Salesforce with its login-tools code, Diabolocom, Grafana), at the first source that needs it, and every activity extracts from those sessions; the sessions are closed when the pass ends. Salesforce therefore sees one sign-in per pass, which is what stops the verification-code collisions of separate per-activity robots (two sign-ins in the same thirty seconds use the same code; the second is refused, and repeated attempts get the account blocked). `npm run robot -- --job b2b` runs the same pass for one activity.
 
 ## Updating a machine from the previous layout
 
@@ -25,6 +30,8 @@ The extractors moved: `sf_extraction` → `extractors/salesforce`, `diabolocom_e
 `grafana_extraction` → `extractors/grafana`. After `git pull`, move each old folder's `.env` and `.browser-profile/`
 into the matching `extractors/<name>/` (the saved sessions keep working, no new sign-in), delete the old folders,
 then run `npm ci`. The robot refuses to start if a `workspace` folder of `robot.json` is missing.
+
+A machine that ran the activities as separate tasks (or the B2B robot as a separate install) must keep **one** install and **one** task; see `deploy/windows/README.md`.
 
 ## Setup
 
@@ -38,15 +45,15 @@ cp robot/.env.example robot/.env    # fill in the API key and the accounts
 ## Run
 
 ```bash
-npm run robot                      # every job: extract now, then send
-npm run robot -- --job telco       # one activity
-npm run robot:push                 # resend the latest files without extracting
+npm run robot                      # the pass: every activity, one session per site, each activity sent before the next
+npm run robot -- --job b2b         # one activity, same pass
+npm run robot:push                 # resend the latest files without opening any session
 npm test
 ```
 
-On Windows, use one scheduled task per activity calling `deploy/windows/run-activity.cmd <job>`; see `deploy/windows/README.md`.
+On Windows, one scheduled task calls `deploy/windows/run-robot.cmd` every hour; see `deploy/windows/README.md`.
 
-Sessions are kept in each extractor's `.browser-profile/` (never committed). The robot never waits for a person: a sign-in that fails makes that source fail and is reported in the run's email. After a failed Salesforce sign-in, no new attempt is made until `npm run salesforce:unblock` (see `extractors/salesforce/README.md`). If a site asks for a reCAPTCHA, run its extractor by hand (for example `npm run extract:diabolocom`) and finish in the window: the session is saved for the next runs.
+Sessions are kept in each extractor's `.browser-profile/` (never committed). The robot never waits for a person: a sign-in that fails makes every source of that site fail for the pass and is reported in the runs' emails. A refused Salesforce verification code is tried once more after ten seconds (two attempts in all); after a failed Salesforce sign-in, no new attempt is made until `npm run salesforce:unblock` (see `extractors/salesforce/README.md`). If a site asks for a reCAPTCHA, run its extractor by hand (for example `npm run extract:diabolocom`) and finish in the window: the session is saved for the next passes.
 
 ## Configuration (no secrets)
 

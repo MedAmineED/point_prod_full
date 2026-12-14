@@ -29,7 +29,7 @@
     "loginUrl": "https://papernest.my.salesforce.com/",
     "appUrl": "https://papernest.lightning.force.com",
     "credentialsEnv": { "username": "SF_USERNAME", "password": "SF_PASSWORD" },
-    "verificationRetry": { "times": 2, "delayMs": 10000 },
+    "verificationRetry": { "times": 1, "delayMs": 10000 },
     "selectors": {
       "username": "#username",
       "password": "#password",

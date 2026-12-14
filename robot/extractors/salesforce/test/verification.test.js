@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { submitVerificationCode } from '../src/auth/salesforce.js';
+import { readFile } from 'node:fs/promises';
+import { DEFAULT_VERIFICATION_RETRY, submitVerificationCode } from '../src/auth/salesforce.js';
 import { codeReader } from '../src/auth/loginTools.js';
 
 const selectors = { verificationInput: '#emc, input[name=emc], #tc', verificationSubmit: '#save' };
@@ -39,7 +40,13 @@ function fakeWait() {
   return { wait: async (ms) => { waits.push(ms); }, waits };
 }
 
-const retry = { times: 2, delayMs: 10_000 };
+const retry = { times: 1, delayMs: 10_000 };
+
+test('the shipped policy: two attempts, ten seconds apart, in the code and in config/config.json', async () => {
+  assert.deepEqual(DEFAULT_VERIFICATION_RETRY, { times: 1, delayMs: 10_000 });
+  const config = JSON.parse(await readFile(new URL('../config/config.json', import.meta.url), 'utf8'));
+  assert.deepEqual(config.salesforce.verificationRetry, { times: 1, delayMs: 10000 });
+});
 
 test('verification code accepted first time: one attempt, no pause', async () => {
   const page = fakePage(0);
@@ -51,28 +58,28 @@ test('verification code accepted first time: one attempt, no pause', async () =>
   assert.deepEqual(waits, []);
 });
 
-test('verification code refused twice: 10s pause then a fresh code, accepted on the third attempt', async () => {
-  const page = fakePage(2);
-  const { getCode, nots } = fakeCodes('111111', '222222', '333333');
+test('verification code refused once: a 10s pause, then a fresh code, accepted on the second attempt', async () => {
+  const page = fakePage(1);
+  const { getCode, nots } = fakeCodes('111111', '222222');
   const { wait, waits } = fakeWait();
-  assert.equal(await submitVerificationCode(page, selectors, getCode, retry, wait), 3);
-  assert.deepEqual(page.calls.typed, ['111111', '222222', '333333']);
-  assert.equal(page.calls.cleared, 3, 'the field is emptied before each code');
-  assert.deepEqual(nots, [null, '111111', '222222'], 'each retry asks for a code other than the refused one');
-  assert.deepEqual(waits, [10_000, 10_000]);
+  assert.equal(await submitVerificationCode(page, selectors, getCode, retry, wait), 2);
+  assert.deepEqual(page.calls.typed, ['111111', '222222']);
+  assert.equal(page.calls.cleared, 2, 'the field is emptied before each code');
+  assert.deepEqual(nots, [null, '111111'], 'the retry asks for a code other than the refused one');
+  assert.deepEqual(waits, [10_000]);
 });
 
-test('verification code refused three times: gives up, no fourth attempt', async () => {
+test('verification code refused twice: gives up, no third attempt', async () => {
   const page = fakePage(99);
-  const { getCode, nots } = fakeCodes('111111', '222222', '333333', '444444');
+  const { getCode, nots } = fakeCodes('111111', '222222', '333333');
   const { wait, waits } = fakeWait();
   await assert.rejects(
     submitVerificationCode(page, selectors, getCode, retry, wait),
-    /salesforce: verification code refused 3 times \(page says: "Code de vérification non valide"\), giving up/,
+    /salesforce: verification code refused 2 times \(page says: "Code de vérification non valide"\), giving up/,
   );
-  assert.equal(page.calls.typed.length, 3);
-  assert.equal(nots.length, 3);
-  assert.deepEqual(waits, [10_000, 10_000]);
+  assert.equal(page.calls.typed.length, 2);
+  assert.equal(nots.length, 2);
+  assert.deepEqual(waits, [10_000]);
 });
 
 test('codeReader: skips the refused code and waits for the next one', async () => {

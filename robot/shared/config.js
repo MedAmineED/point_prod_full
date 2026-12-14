@@ -18,3 +18,10 @@ export async function loadExtractorConfig(root, validateReport) {
   const reports = await Promise.all(files.map(async (f) => validateReport(await readJson(path.join(reportsDir, f)), f)));
   return { ...config, reports };
 }
+
+// The configured report called `name`; the error lists the configured names.
+export function reportNamed(config, name) {
+  const report = config.reports.find((r) => r.name === name);
+  if (!report) throw new Error(`No report "${name}" in config/reports (configured: ${config.reports.map((r) => r.name).join(', ')})`);
+  return report;
+}

@@ -1,11 +1,11 @@
 # extractors/salesforce
 
-Extracts Salesforce (papernest) report data with Puppeteer. Everything that can change lives in `config/`, not in code. Package `@sales-automation/extractor-salesforce`; the robot runs it as the `sales` source (see `robot/README.md`).
+Extracts Salesforce (papernest) report data with Puppeteer. Everything that can change lives in `config/`, not in code. Package `@sales-automation/extractor-salesforce`; the robot uses it as the `sales` source through `src/session.js` (one session for every activity of a pass, see `robot/README.md`); `src/index.js` is the command line on top of it.
 
 ## How it works
 
 1. Opens **login-tools** first and signs in, so a verification code is ready.
-2. Opens **Salesforce**. It reuses the saved session in `.browser-profile/` when possible; otherwise it signs in and, if asked, reads the code from login-tools.
+2. Opens **Salesforce**. It reuses the saved session in `.browser-profile/` when possible; otherwise it signs in and, if asked, reads the code from login-tools. After the password it watches the page until it shows the app, the verification page or the login form again (each comes after a navigation of its own, so a single look could miss the verification page).
 3. For each report in `config/reports/`, it opens the report with its filters in the URL (`fv0`, `fv1`, …). This overrides the filter values for this view only; the saved report is not changed.
 4. It reads the report data from Salesforce's own JSON response (`ReportPage.runReport`), not from the on-screen grid, so there's no scrolling and no fragile selectors.
 5. It writes `output/<report>/<timestamp>.json` and `.csv`.
@@ -55,7 +55,7 @@ Create `config/reports/<name>.json`:
 
 login-tools serves its 2FA codes as JSON at `/api/2fas/`. `loginTools.code.tokenName` picks which code to use, matching the name shown on the "2FA Codes" page. If the code has less than `minSecondsRemaining` seconds left, the script waits for the next one, so it never types a code that's about to expire.
 
-If Salesforce refuses the code (expired, already used), the script waits 10 seconds, reads a code different from the refused one and tries again, at most 2 more times (`salesforce.verificationRetry` in `config/config.json`: `times`, `delayMs`). After that it gives up and the failed sign-in blocks further attempts (see below): a few spaced attempts are tolerated by Salesforce, a burst of them is not.
+If Salesforce refuses the code (expired, already used), the script waits 10 seconds, reads a code different from the refused one and tries once more: **two attempts in all, ten seconds apart** (`salesforce.verificationRetry` in `config/config.json`: `times` = 1 more attempt, `delayMs` = 10000). After that it gives up and the failed sign-in blocks further attempts (see below): two spaced attempts are tolerated by Salesforce, a burst of them is not. Under the robot, one pass means one sign-in for every activity, so the code is never asked for twice in the same thirty seconds.
 
 ### Failed sign-in
 
