@@ -55,11 +55,15 @@ export class B2bService {
     }, { timeout: 30_000 });
   }
 
-  /** Every sale of the day with its classification, the sales "non saisies" first, and the day's counts. */
-  async day(activityId: number, day: string) {
+  /**
+   * Every sale of the day with its classification, the sales "non saisies" first, and the day's counts.
+   * `teamIds` restricts the sales and the leads to those teams' agents (a team leader's view).
+   */
+  async day(activityId: number, day: string, teamIds?: number[]) {
     const date = toDbDate(day);
+    const agentIds = teamIds ? (await this.prisma.agent.findMany({ where: { teamId: { in: teamIds } }, select: { id: true } })).map((a) => a.id) : undefined;
     const [{ sales, leads, hasCalls }, imported, agents] = await Promise.all([
-      loadB2bDay(this.prisma, activityId, date),
+      loadB2bDay(this.prisma, activityId, date, agentIds),
       this.prisma.b2bCall.aggregate({ where: { activityId }, _max: { importedAt: true }, _count: true }),
       this.prisma.agent.findMany({ where: { team: { activityId } }, select: { id: true, fullName: true, matricule: true } }),
     ]);

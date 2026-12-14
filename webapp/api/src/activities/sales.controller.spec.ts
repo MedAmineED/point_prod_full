@@ -6,19 +6,26 @@ import { SessionUser } from '../auth/auth.decorators';
 import { ActivitiesService } from './activities.service';
 import { SalesController } from './sales.controller';
 
-const person = (role: Role, matricule = 'EMP-OTHER'): SessionUser => ({
-  id: 4, matricule, role, name: 'Reader', email: 'reader@example.test', mustChangePassword: false, teamIds: [], activityAccess: [],
+const person = (role: Role, matricule = 'EMP-OTHER', teamIds: number[] = [], access: Partial<SessionUser['activityAccess'][number]>[] = []): SessionUser => ({
+  id: 4, matricule, role, name: 'Reader', email: 'reader@example.test', mustChangePassword: false, teamIds,
+  activityAccess: access.map((a) => ({ activityId: 1, canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false, canViewSales: false, ...a })),
 });
+const reader = (teamIds: number[] = []) => person(Role.RESPONSABLE, 'EMP-RESP', teamIds, [{ activityId: 1, canViewSales: true }]);
 
 function fixture() {
   const date = new Date('2026-11-04T00:00:00Z');
-  const records = Array.from({ length: 52 }, (_, index) => ({ id: index + 1, activityId: 1, saleDate: date, agentName: 'Agent', agentMatricule: 'EMP-1', phone: '0600000000', opportunityName: index === 0 ? 'Cyber Pack' : 'Box', recordType: index === 1 ? 'Mobile' : null, isCyber: index === 0, externalId: `SALE-${index + 1}` }));
+  // Agent 7 is in team 1, agent 8 in team 2; every tenth sale has no agent: 42 / 5 / 5 of the 52.
+  const agentOf = (index: number) => (index % 10 === 9 ? null : index % 5 === 4 ? 8 : 7);
+  const teamOf: Record<number, number> = { 7: 1, 8: 2 };
+  const records = Array.from({ length: 52 }, (_, index) => ({ id: index + 1, activityId: 1, saleDate: date, agentId: agentOf(index), agentName: 'Agent', agentMatricule: 'EMP-1', phone: '0600000000', opportunityName: index === 0 ? 'Cyber Pack' : 'Box', recordType: index === 1 ? 'Mobile' : null, isCyber: index === 0, externalId: `SALE-${index + 1}` }));
   records.push({ ...records[0], id: 53, activityId: 2 });
   records.push({ ...records[0], id: 54, saleDate: new Date('2026-11-03T00:00:00Z') });
   let queries = 0;
-  const matching = (where: any) => records.filter((row) => row.activityId === where.activityId && row.saleDate.getTime() === where.saleDate.getTime());
+  const inScope = (row: any, where: any) => !where.agent || (row.agentId !== null && where.agent.teamId.in.includes(teamOf[row.agentId]));
+  const matching = (where: any) => records.filter((row) => row.activityId === where.activityId && row.saleDate.getTime() === where.saleDate.getTime() && inScope(row, where));
   const prisma = {
     activity: { findUnique: async () => { queries++; return { id: 1, slug: 'telco', name: 'Telco', definition: 'telco', active: true }; } },
+    team: { findMany: async () => [{ id: 1 }, { id: 2 }] },
     agent: { findMany: async () => [{ id: 7, fullName: 'Agent', team: { name: 'Équipe 1' } }] },
     sale: {
       count: async ({ where }: any) => { queries++; return matching(where).filter((row: any) => !where.removedAt || row.removedAt).length; },
@@ -34,12 +41,37 @@ function fixture() {
 }
 
 // Owner capabilities come from the role, not from a named account; admins also manage the sales.
-test('sales data is denied to every account other than owners, admins and IT before querying any activity or sale', async () => {
-  for (const user of [person(Role.RESPONSABLE)]) {
+test('sales data is denied to a responsable without the sales right before querying any activity or sale', async () => {
+  for (const user of [person(Role.RESPONSABLE), person(Role.RESPONSABLE, 'EMP-RESP', [], [{ activityId: 1, canCorrect: true, canPublish: true }])]) {
     const { list, queries } = fixture();
     await assert.rejects(list('telco', '2026-11-04', '1', user), ForbiddenException);
     assert.equal(queries(), 0);
   }
+});
+
+test('a responsable with the sales right in another activity only is refused after the activity lookup', async () => {
+  const { list, queries } = fixture();
+  await assert.rejects(list('telco', '2026-11-04', '1', person(Role.RESPONSABLE, 'EMP-RESP', [], [{ activityId: 2, canViewSales: true }])), ForbiddenException);
+  assert.equal(queries(), 1);
+});
+
+// Asked on 14 December for the responsable of the B2B activity: the sales list, read-only, of their activities.
+test('a responsable of the whole activity reads every sale of the day, without the actions of an admin', async () => {
+  const page = await fixture().list('telco', '2026-11-04', '1', reader());
+  assert.equal(page.total, 52);
+  assert.equal(page.canManage, false);
+  assert.deepEqual(page.agents, []);
+  assert.equal(page.sales[0].kind, '—');
+});
+
+test('a team leader reads the sales of their teams\' agents only', async () => {
+  assert.equal((await fixture().list('telco', '2026-11-04', '1', reader([1]))).total, 42);
+  const second = await fixture().list('telco', '2026-11-04', '1', reader([2]));
+  assert.equal(second.total, 5);
+  assert.equal(second.dayTotal, 5);
+  assert.ok(second.sales.every((sale: any) => sale.agentId === 8));
+  // A team of another activity does not narrow the view: the responsable sees the whole activity.
+  assert.equal((await fixture().list('telco', '2026-11-04', '1', reader([9]))).total, 52);
 });
 
 test('an owner sees only the selected activity and day, with stable pages of at most 50 sales, each with its kind', async () => {

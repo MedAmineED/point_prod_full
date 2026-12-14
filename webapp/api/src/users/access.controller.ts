@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { ArrayUnique, IsArray, IsBoolean, IsInt, IsString, Length, ValidateNested } from 'class-validator';
+import { ArrayUnique, IsArray, IsBoolean, IsInt, IsOptional, IsString, Length, ValidateNested } from 'class-validator';
 import { Roles } from '../auth/auth.decorators';
 import { generatePassword, hashPassword, normalizeMatricule } from '../common/password';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +12,8 @@ class ActivityAccessDto {
   @IsBoolean() canCorrect: boolean;
   @IsBoolean() canPublish: boolean;
   @IsBoolean() canManageTeams: boolean;
+  /** Optional while an older web client may still send the rights without it. */
+  @IsOptional() @IsBoolean() canViewSales?: boolean;
 }
 
 class NewResponsableDto {
@@ -44,7 +46,7 @@ export class AccessController {
         select: {
           id: true, matricule: true, name: true, email: true, active: true,
           teams: { select: { teamId: true } },
-          activities: { select: { activityId: true, canEditAgents: true, canCorrect: true, canPublish: true, canManageTeams: true } },
+          activities: { select: { activityId: true, canEditAgents: true, canCorrect: true, canPublish: true, canManageTeams: true, canViewSales: true } },
         },
       }),
     ]);
@@ -90,7 +92,7 @@ export class AccessController {
 
     await this.prisma.$transaction([
       this.prisma.userActivity.deleteMany({ where: { userId } }),
-      this.prisma.userActivity.createMany({ data: body.activities.map((a) => ({ userId, ...a })) }),
+      this.prisma.userActivity.createMany({ data: body.activities.map(({ canViewSales = false, ...a }) => ({ userId, canViewSales, ...a })) }),
       this.prisma.userTeam.deleteMany({ where: { userId } }),
       this.prisma.userTeam.createMany({ data: body.teamIds.map((teamId) => ({ userId, teamId })) }),
     ]);

@@ -1,11 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Activity, PointProdStatus, Prisma } from '@prisma/client';
+import { Activity, PointProdStatus, Prisma, Role } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { SessionUser } from '../auth/auth.decorators';
 import { fromDbDate } from '../common/dates';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivitiesService } from './activities.service';
-import { canManageSales } from './permissions';
+import { canManageSales, canViewSales } from './permissions';
 
 const saleView = {
   id: true, externalId: true, agentName: true, agentMatricule: true, opportunityName: true, saleDate: true,
@@ -99,9 +99,12 @@ export class SalesService {
     return after;
   }
 
+  /** Read by whoever reads the activity's sales list; a team leader only reaches the sales of their teams. */
   async comments(slug: string, id: number, user: SessionUser) {
     const activity = await this.activities.requireAccess(slug, user);
-    const sale = await this.prisma.sale.findFirst({ where: { id, activityId: activity.id }, select: { id: true } });
+    if (!canViewSales(user, activity.id)) throw new ForbiddenException('You cannot view the sales of this activity');
+    const scope = user.role === Role.RESPONSABLE ? await this.activities.scope(activity, user) : undefined;
+    const sale = await this.prisma.sale.findFirst({ where: { id, activityId: activity.id, ...(scope ? { agent: { teamId: { in: scope } } } : {}) }, select: { id: true } });
     if (!sale) throw new NotFoundException('Sale not found');
     return this.prisma.saleComment.findMany({
       where: { saleId: id }, orderBy: { id: 'asc' },

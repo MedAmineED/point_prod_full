@@ -11,6 +11,7 @@ export interface Me {
   email: string;
   role: Role;
   canViewDrafts: boolean;
+  /** Owners: the sales list of every activity. A responsable's sales right is in `permissions`. */
   canViewSales: boolean;
   /** Admins remove, reassign and comment on sales. */
   canManageSales?: boolean;
@@ -28,6 +29,8 @@ export interface Rights {
   canCorrect: boolean;
   canPublish: boolean;
   canManageTeams: boolean;
+  /** The activity's sales list, read-only (true for admin roles everywhere). */
+  canViewSales: boolean;
 }
 
 export interface Column {

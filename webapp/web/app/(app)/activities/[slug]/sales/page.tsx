@@ -37,7 +37,8 @@ function Sales() {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: SalesPage; error?: string } | null>(null);
   const [action, setAction] = useState<{ kind: 'remove' | 'reassign' | 'comments'; sale: Sale } | null>(null);
-  const canRead = Boolean(me?.canViewSales || me?.canManageSales);
+  // Admins everywhere; owners and the responsables given the right, per activity.
+  const canRead = Boolean(me?.canManageSales || me?.permissions[slug]?.canViewSales);
   // B2B: each sale is also checked against the agents' call log (status column, figures, filter).
   const b2b = Boolean(activities?.find((a) => a.slug === slug)?.features?.includes('b2b'));
   const [b2bFilter, setB2bFilter] = useState<B2bFilter>('all');

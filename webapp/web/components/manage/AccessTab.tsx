@@ -23,9 +23,10 @@ const RIGHTS: { key: keyof Rights; label: string; hint: (scope: string) => strin
   { key: 'canCorrect', label: 'Corriger les chiffres', hint: (scope) => `Corriger les leads, ventes et clients de ${scope}, avec les données en direct.` },
   { key: 'canPublish', label: 'Publier le point prod', hint: () => 'Publier le point prod de toute l’activité, avec les données en direct.' },
   { key: 'canManageTeams', label: 'Gérer les équipes', hint: () => 'Créer, renommer et supprimer les équipes de l’activité et y déplacer les agents.' },
+  { key: 'canViewSales', label: 'Voir la liste des ventes', hint: (scope) => `Consulter les ventes reçues du robot pour ${scope}, en lecture seule.` },
 ];
 
-const NONE: Rights = { canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false };
+const NONE: Rights = { canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false, canViewSales: false };
 const toDraft = (user: Responsable): Draft => ({ activities: user.activities, teamIds: user.teamIds, leading: [] });
 const initials = (name: string) => name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
@@ -148,7 +149,7 @@ export function AccessTab({ activity, onActivity, onDirty }: Props) {
     if (!selected || !draft) return false;
     const key = (d: Pick<Draft, 'activities' | 'teamIds'>) =>
       JSON.stringify([
-        [...d.activities].sort((a, b) => a.activityId - b.activityId).map((a) => [a.activityId, a.canEditAgents, a.canCorrect, a.canPublish, a.canManageTeams]),
+        [...d.activities].sort((a, b) => a.activityId - b.activityId).map((a) => [a.activityId, a.canEditAgents, a.canCorrect, a.canPublish, a.canManageTeams, a.canViewSales]),
         [...d.teamIds].sort((a, b) => a - b),
       ]);
     return key(draft) !== key(selected) || draft.leading.length > 0;

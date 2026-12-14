@@ -132,6 +132,8 @@ model UserActivity {
   canPublish    Boolean  @default(false)
   /// May create, rename and delete the activity's teams and move agents between them.
   canManageTeams Boolean @default(false)
+  /// May read the activity's sales list (the sales received from the robot, read-only), for the teams in scope.
+  canViewSales  Boolean  @default(false)
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activity      Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
 

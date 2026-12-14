@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { IsString, Length, MaxLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { AppConfig } from '../config/app-config';
-import { canManageSales, canViewJournal, canViewRuns, canViewSales, permissionsIn } from '../activities/permissions';
+import { canManageSales, canViewDrafts, canViewJournal, canViewRuns, isOwner, permissionsIn } from '../activities/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { AllowPendingPassword, CurrentUser, Public, SessionUser } from './auth.decorators';
 import { AuthService } from './auth.service';
@@ -56,6 +56,7 @@ export class AuthController {
       select: { id: true, name: true, activity: { select: { slug: true, name: true } } },
     });
     const activities = await this.prisma.activity.findMany({ where: { active: true }, select: { id: true, slug: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
-    return { ...user, teams, canViewDrafts: canViewSales(user), canViewSales: canViewSales(user), canManageSales: canManageSales(user), canViewJournal: canViewJournal(user), canViewRuns: canViewRuns(user), permissions: Object.fromEntries(activities.map((a) => [a.slug, permissionsIn(user, a.id)])) };
+    // canViewSales is the owners' role-level flag (the sales of every activity); a responsable's right is in permissions[slug].
+    return { ...user, teams, canViewDrafts: canViewDrafts(user), canViewSales: isOwner(user), canManageSales: canManageSales(user), canViewJournal: canViewJournal(user), canViewRuns: canViewRuns(user), permissions: Object.fromEntries(activities.map((a) => [a.slug, permissionsIn(user, a.id)])) };
   }
 }

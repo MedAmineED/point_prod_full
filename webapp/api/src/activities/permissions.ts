@@ -8,7 +8,7 @@ export type Permission = Exclude<keyof ActivityAccess, 'activityId'>;
  * Owners (the company's management) have every right an admin has. These are role capabilities, so no
  * account is named here: a new owner gets them. Only their dashboard opens on the published figures.
  */
-const isOwner = (user: SessionUser): boolean => user.role === Role.OWNER;
+export const isOwner = (user: SessionUser): boolean => user.role === Role.OWNER;
 
 /** Admins, owners and IT (superadmin): the roles with every admin right. IT also manages user accounts. */
 export const isAdminRole = (role: Role | string): boolean => role === Role.ADMIN || role === Role.OWNER || role === Role.SUPERADMIN;
@@ -25,12 +25,21 @@ export const permissionsIn = (user: SessionUser, activityId: number): Record<Per
   canCorrect: can(user, activityId, 'canCorrect'),
   canPublish: can(user, activityId, 'canPublish'),
   canManageTeams: can(user, activityId, 'canManageTeams'),
+  canViewSales: can(user, activityId, 'canViewSales'),
 });
 
 /** Those who correct or publish work on live data; everyone else reads the published point prod. */
 export const seesLive = (user: SessionUser, activityId: number) => can(user, activityId, 'canCorrect') || can(user, activityId, 'canPublish');
 
-export const canViewSales = (user: SessionUser): boolean => isOwner(user);
+/** Owners open the draft point prod explicitly; responsables who correct or publish are on live data anyway. */
+export const canViewDrafts = (user: SessionUser): boolean => isOwner(user);
+/**
+ * The sales list of an activity: admins, owners and IT everywhere; a responsable where an admin gave them the
+ * right (Gestion → Accès), for the teams in their scope (see rightsScope). Reading them is not correcting them.
+ */
+export const canViewSales = (user: SessionUser, activityId: number): boolean => can(user, activityId, 'canViewSales');
+/** Whether any sales list is open to the account at all: refused before any lookup otherwise. */
+export const canViewAnySales = (user: SessionUser): boolean => isAdminRole(user.role) || user.activityAccess.some((a) => a.canViewSales);
 /** Admins, owners and IT correct the sales themselves: take a wrong one out, give it to the right agent, comment. */
 export const canManageSales = (user: SessionUser): boolean => isAdminRole(user.role);
 /** The change journal is read by those who run the platform (see audit/audit.controller.ts). */
@@ -44,7 +53,7 @@ export function pointProdMode(user: SessionUser, activityId: number, requested?:
   // An owner's dashboard opens the published figures; the draft is a page they open explicitly.
   if (requested === undefined) return !isOwner(user) && seesLive(user, activityId) ? 'live' : 'published';
   if (requested !== 'live' && requested !== 'published') throw new BadRequestException('Unknown Point Prod view');
-  if (requested === 'live' && !seesLive(user, activityId) && !canViewSales(user)) {
+  if (requested === 'live' && !seesLive(user, activityId) && !canViewDrafts(user)) {
     throw new ForbiddenException('You cannot view draft Point Prod');
   }
   return requested;

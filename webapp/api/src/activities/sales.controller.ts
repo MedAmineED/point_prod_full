@@ -7,7 +7,7 @@ import { AppConfig } from '../config/app-config';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivitiesService } from './activities.service';
 import { definitionFor } from './definitions/registry';
-import { canManageSales, canViewSales } from './permissions';
+import { canManageSales, canViewAnySales, canViewSales } from './permissions';
 import { SalesService } from './sales.service';
 import { AuditService } from '../audit/audit.service';
 
@@ -48,8 +48,9 @@ export function saleFilterWhere(filters: SaleFilters): Prisma.SaleWhereInput {
   return and.length ? { AND: and } : {};
 }
 
-// Owners read the sales; admins also correct them (sales.service.ts).
-@Roles(Role.OWNER, Role.ADMIN, Role.SUPERADMIN)
+// Owners read the sales, and so do the responsables given the right in Gestion → Accès (for the teams in their
+// scope); admins also correct them (sales.service.ts).
+@Roles(Role.OWNER, Role.ADMIN, Role.SUPERADMIN, Role.RESPONSABLE)
 @Controller('activities/:slug/sales')
 export class SalesController {
   constructor(
@@ -69,7 +70,7 @@ export class SalesController {
     @Query('agent') rawAgent?: string,
     @Query('state') rawState?: string,
   ) {
-    if (!canViewSales(user) && !canManageSales(user)) throw new ForbiddenException('You cannot view individual sales');
+    if (!canViewAnySales(user)) throw new ForbiddenException('You cannot view individual sales');
     const day = requestedDate ?? todayIn(this.config.timeZone);
     if (typeof day !== 'string') throw new BadRequestException('Invalid date');
     const date = toDbDate(day);
@@ -80,9 +81,12 @@ export class SalesController {
       throw new BadRequestException('Invalid page');
     }
     const activity = await this.activities.requireAccess(slug, user);
+    if (!canViewSales(user, activity.id)) throw new ForbiddenException('You cannot view the sales of this activity');
+    // A team leader sees the sales of their teams' agents; a responsable of the whole activity, every sale.
+    const scope = user.role === Role.RESPONSABLE ? await this.activities.scope(activity, user) : undefined;
     const definition = definitionFor(activity.definition);
     const pageSize = 50;
-    const dayWhere = { activityId: activity.id, saleDate: date };
+    const dayWhere = { activityId: activity.id, saleDate: date, ...(scope ? { agent: { teamId: { in: scope } } } : {}) };
     const filters = parseSaleFilters(rawSearch, rawAgent, rawState);
     const where = { ...dayWhere, ...saleFilterWhere(filters) };
     const [total, removed, sales, dayTotal, dayAgents] = await Promise.all([
@@ -140,7 +144,7 @@ export class SalesController {
 
   @Get(':id/comments')
   comments(@Param('slug') slug: string, @Param('id', ParseIntPipe) id: number, @CurrentUser() user: SessionUser) {
-    if (!canViewSales(user) && !canManageSales(user)) throw new ForbiddenException('You cannot view individual sales');
+    if (!canViewAnySales(user)) throw new ForbiddenException('You cannot view individual sales');
     return this.salesService.comments(slug, id, user);
   }
 

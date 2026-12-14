@@ -20,6 +20,8 @@ export interface ActivityAccess {
   canCorrect: boolean;
   canPublish: boolean;
   canManageTeams: boolean;
+  /** May read the activity's sales list (Gestion → Accès). */
+  canViewSales: boolean;
 }
 
 export interface SessionUser {

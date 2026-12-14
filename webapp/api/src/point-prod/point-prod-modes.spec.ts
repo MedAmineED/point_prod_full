@@ -14,7 +14,7 @@ const day = '2026-11-04';
 const date = new Date(`${day}T00:00:00Z`);
 const person = (role: Role, matricule = 'EMP-OTHER'): SessionUser => ({
   id: 4, matricule, name: 'Reader', email: 'reader@example.test', role, mustChangePassword: false, teamIds: [],
-  activityAccess: [{ activityId: 1, canCorrect: false, canPublish: false, canEditAgents: false, canManageTeams: false }],
+  activityAccess: [{ activityId: 1, canCorrect: false, canPublish: false, canEditAgents: false, canManageTeams: false, canViewSales: false }],
 });
 
 function fixture() {
