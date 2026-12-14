@@ -33,7 +33,7 @@ npm test
 | `config/config.json` | Browser options, URLs, login selectors, how to find the code on login-tools |
 | `config/reports/*.json` | One file per extraction: report id, filters, columns (validated by `src/config.js`) |
 | `.env` | Credentials only |
-| `.browser-profile/` | Saved Chrome session (created on the first run; keep it when moving the folder) |
+| `.browser-profile/` | Saved Chrome session (created on the first run; keep it when moving the folder). Salesforce's and login-tools' session cookies are saved in `session-cookies.json` there when the browser closes and restored at the next launch, since Chrome drops them at exit; delete that file to force a fresh sign-in |
 
 ### Adding a report
 
