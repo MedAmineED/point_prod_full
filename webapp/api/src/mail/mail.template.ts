@@ -17,6 +17,13 @@ const SOFT = '#F4F5F7';
 const RANKING_EMAIL_WIDTH = 760;
 /** Long stack traces stay in the logs; the email only needs enough to understand the problem. */
 const MAX_ERROR = 500;
+/** The indicator colors of the web's table, for the column headings of a ranking. */
+const TONE_COLORS: Record<string, string> = { teal: '#0B8288', gold: '#B07C10', indigo: '#3F5BD9', plum: '#A3367F', green: '#1D8A54', slate: '#536072' };
+/** The name column's share of a ranking's width; each figure column gets one share. */
+const NAME_SHARE = 2.8;
+/** Narrower than this, figures would wrap or overlap: a small screen scales the email instead. */
+const NAME_MIN_WIDTH = 150;
+const FIGURE_MIN_WIDTH = 54;
 
 const escape = (s: string | number) =>
   String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -100,17 +107,34 @@ function renderLists(lists: NonNullable<Notification['lists']>): string {
 function renderList(list: NonNullable<Notification['lists']>[number], whole: boolean): string {
   const head = whole ? { background: INK, color: '#FFFFFF', muted: '#C3CAD4' } : { background: SOFT, color: INK, muted: MUTED };
   const { table } = list;
-  const weights = table.columns.map((label, i) => i === 0 ? 3.4 : label.length > 10 ? 2.2 : 1);
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-  const widths = weights.map(weight => (weight / totalWeight * 100).toFixed(2));
-  const cell = (tag: 'th' | 'td', text: string, index: number, style: string) =>
-    `<${tag} width="${widths[index]}%" align="${index === 0 ? 'left' : 'right'}" style="width:${widths[index]}%;padding:8px ${index === table.columns.length - 1 ? 10 : 5}px 8px ${index === 0 ? 10 : 5}px;vertical-align:middle;white-space:normal;word-wrap:break-word;overflow-wrap:anywhere;${style}">${escape(text)}</${tag}>`;
+  const count = table.columns.length;
+  const totalShare = NAME_SHARE + count - 1;
+  const widths = table.columns.map((_, i) => ((i === 0 ? NAME_SHARE : 1) / totalShare * 100).toFixed(2));
+  const groups = table.columnGroups ?? [];
+  const startsGroup = (index: number) => groups.some((group) => group.first === index);
+  // A column's heading and figures share one alignment, as an attribute for old clients and as a style for the others,
+  // so every figure sits under its heading; figures never wrap, headings only between words, names anywhere.
+  const cell = (text: string, index: number, wrap: 'words' | 'anywhere' | 'never', style: string) => {
+    const first = index === 0;
+    const wrapping = wrap === 'never' ? 'white-space:nowrap;' : wrap === 'anywhere' ? 'white-space:normal;word-wrap:break-word;overflow-wrap:anywhere;' : 'white-space:normal;';
+    return `<td width="${widths[index]}%" align="${first ? 'left' : 'right'}" style="width:${widths[index]}%;text-align:${first ? 'left' : 'right'};padding:8px ${index === count - 1 ? 10 : 5}px 8px ${first ? 10 : 5}px;${wrapping}${startsGroup(index) ? `border-left:1px solid ${LINE};` : ''}${style}">${escape(text)}</td>`;
+  };
+  // Related columns ("Leads", "Clients") read as one block: a heading across them and a line before each block.
+  const groupRow = groups.length
+    ? `<tr>${table.columns.map((_, i) => {
+        const group = groups.find((g) => g.first === i);
+        if (group) return `<td colspan="${group.last - group.first + 1}" align="center" style="padding:8px 5px 3px;text-align:center;font-size:10px;line-height:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;white-space:nowrap;color:${MUTED};border-left:1px solid ${LINE};border-bottom:1px solid ${LINE}">${escape(group.label)}</td>`;
+        return groups.some((g) => i > g.first && i <= g.last) ? '' : '<td style="padding:0"></td>';
+      }).join('')}</tr>`
+    : '';
+  const headings = table.columns.map((label, i) => cell(label, i, 'words', `vertical-align:bottom;border-bottom:1px solid ${INK};font-size:11px;line-height:14px;font-weight:700;color:${TONE_COLORS[table.columnTones?.[i] ?? ''] ?? MUTED}`)).join('');
   const rows = table.rows
     .map((row, r) => {
       const quiet = table.quietRows?.includes(r);
-      return `<tr>${row.map((c, i) => cell('td', c, i, `border-bottom:1px solid ${LINE};color:${valueColor(table.cellLevels?.[r]?.[i], quiet ? MUTED : INK)};${i === table.mainColumn && !quiet ? 'font-weight:700;' : ''}`)).join('')}</tr>`;
+      return `<tr>${row.map((c, i) => cell(c, i, i ? 'never' : 'anywhere', `vertical-align:middle;border-bottom:1px solid ${LINE};color:${valueColor(table.cellLevels?.[r]?.[i], quiet ? MUTED : INK)};${i === table.mainColumn && !quiet ? 'font-weight:700;' : ''}`)).join('')}</tr>`;
     })
     .join('');
+  const totals = table.totals.map((c, i) => cell(c, i, i ? 'never' : 'anywhere', `vertical-align:middle;background:${SOFT};font-weight:700;color:${valueColor(table.totalLevels?.[i], INK)}`)).join('');
   return `<table class="point-prod-list" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0"><tr><td style="padding:0 6px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${whole ? INK : LINE};${FONT}">
       <tr><td style="padding:10px;background:${head.background};color:${head.color};${FONT}">
@@ -126,11 +150,12 @@ function renderList(list: NonNullable<Notification['lists']>[number], whole: boo
         </tr></table>
       </td></tr>
       <tr><td style="padding:0">
-        <table class="point-prod-ranking" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-collapse:collapse;font-size:12px;line-height:17px;color:${INK};${FONT}">
+        <table class="point-prod-ranking" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-collapse:collapse;min-width:${NAME_MIN_WIDTH + FIGURE_MIN_WIDTH * (count - 1)}px;font-size:12px;line-height:17px;color:${INK};${FONT}">
           <colgroup>${widths.map(width => `<col width="${width}%" style="width:${width}%">`).join('')}</colgroup>
-          <tr>${table.columns.map((c, i) => cell('th', c, i, `border-bottom:1px solid ${INK};font-size:11px;color:${MUTED}`)).join('')}</tr>
+          ${groupRow}
+          <tr>${headings}</tr>
           ${rows}
-          <tr>${table.totals.map((c, i) => cell('td', c, i, `background:${SOFT};font-weight:700;color:${valueColor(table.totalLevels?.[i], INK)}`)).join('')}</tr>
+          <tr>${totals}</tr>
         </table>
       </td></tr>
     </table>

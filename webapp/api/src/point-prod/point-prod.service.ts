@@ -487,7 +487,21 @@ export function pointProdEmailTable({ columns, rows, totals }: PointProdTable): 
     totalLevels: columns.map(column => columnLevel(totals[column.key], column)),
     mainColumn: columns.findIndex((c) => c.primary),
     quietRows: primary ? rows.flatMap((row, i) => (Number(row[primary]) > 0 ? [] : [i])) : [],
+    columnGroups: columnGroupsOf(columns),
+    columnTones: columns.map((c) => (c.format === 'text' ? null : c.tone ?? 'slate')),
   };
+}
+
+/** Runs of consecutive columns that share a group, as headings over the email's table; none when the definition groups nothing. */
+function columnGroupsOf(columns: ColumnDef[]): NotificationTable['columnGroups'] {
+  const groups: { label: string; first: number; last: number }[] = [];
+  columns.forEach((column, i) => {
+    if (!column.group) return;
+    const last = groups[groups.length - 1];
+    if (last && last.label === column.group && last.last === i - 1) last.last = i;
+    else groups.push({ label: column.group, first: i, last: i });
+  });
+  return groups.length ? groups : undefined;
 }
 
 /** The whole activity, then one list per team when there are several, each with its own ranking. */

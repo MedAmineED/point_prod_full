@@ -24,6 +24,8 @@ export interface ColumnDef {
   emailSummary?: boolean;
   /** Additional agent-table columns that do not create extra summary cards. */
   tableOnly?: boolean;
+  /** Heading shared by a run of related columns, shown over them in the email's table ("Leads", "Clients"). */
+  group?: string;
   levels?: PercentLevel[];
 }
 

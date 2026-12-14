@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { b2b } from '../activities/definitions/b2b';
 import { telco } from '../activities/definitions/telco';
 import { renderHtml } from '../mail/mail.template';
 import { pointProdEmailLists, pointProdEmailTable, PointProdRow } from './point-prod.service';
@@ -32,6 +33,19 @@ test('original TR colors use exact 5% and 7% boundaries, including zero and miss
   assert.match(html, /color:#C8341B;[^>]*>0,0 %/);
   assert.match(html, /color:#B86E00;[^>]*>5,0 %/);
   assert.match(html, /color:#1F8A5B;[^>]*>7,0 %/);
+});
+
+const b2bRow = (agentId: number, name: string): PointProdRow => ({
+  agentId, name, teamId: 1, teamName: 'Équipe 1', matricule: null, email: null,
+  leadTotal: 10, leadTransfert: 4, leadEntrant: 6, clientTotal: 2, clientTransfert: 1, clientEntrant: 1, trTransfert: 0.25, trEntrant: 1 / 6, trGlobal: 0.2,
+});
+
+test('the B2B email groups the lead, client and TR columns under one heading each, colored as in the web', () => {
+  const rows = [b2bRow(1, 'A'), b2bRow(2, 'B')];
+  const { table: email } = pointProdEmailLists(b2b, { columns: b2b.columns, rows, totals: b2b.computeTotals(rows) })[0];
+  assert.deepEqual(email.columnGroups, [{ label: 'Leads', first: 1, last: 3 }, { label: 'Clients', first: 4, last: 6 }, { label: 'Taux de transformation', first: 7, last: 9 }]);
+  assert.deepEqual(email.columnTones, [null, 'teal', 'indigo', 'gold', 'teal', 'indigo', 'gold', 'indigo', 'gold', 'green']);
+  assert.equal(pointProdEmailTable(table([row(1, 'A', 1, 2)])).columnGroups, undefined);
 });
 
 test('one team gives the activity list only', () => {

@@ -10,15 +10,15 @@ import { ActivityDefinition, ColumnDef } from './activity-definition';
 
 const columns: ColumnDef[] = [
   { key: 'name', label: 'Nom & Prénom', format: 'text' },
-  { key: 'leadTotal', label: 'Lead total', shortLabel: 'Lead', format: 'int', tone: 'teal', hint: 'Lead transfert + lead entrant', emailSummary: true },
-  { key: 'leadTransfert', label: 'Lead transfert', shortLabel: 'L. transf.', format: 'int', tone: 'indigo', hint: 'Appels traités sur la file FR_B2B_InternalTransfer (Diabolocom)', emailSummary: true },
-  { key: 'leadEntrant', label: 'Lead entrant', shortLabel: 'L. entrant', format: 'int', tone: 'gold', hint: 'Appels traités sur la file FR_B2B_ppc_Inbound (Diabolocom)', emailSummary: true },
-  { key: 'clientTotal', label: 'Nbr clients total', shortLabel: 'Clients', format: 'int', tone: 'teal', tableOnly: true, hint: 'Clients distincts ayant une vente ce jour (même compte Salesforce, sinon même téléphone, = un client), ventes non saisies comprises : numérateur du TR global' },
-  { key: 'clientTransfert', label: 'Nbr clients transfert', shortLabel: 'Cl. transf.', format: 'int', tone: 'indigo', tableOnly: true, hint: 'Clients des ventes retrouvées dans le fichier des appels avec « Transfert IN = Oui » : numérateur du TR transfert' },
-  { key: 'clientEntrant', label: 'Nbr clients entrant', shortLabel: 'Cl. entrant', format: 'int', tone: 'gold', tableOnly: true, hint: 'Clients des autres ventes retrouvées dans le fichier des appels (entrant) : numérateur du TR entrant' },
-  { key: 'trTransfert', label: 'TR transfert', shortLabel: 'TR transf.', format: 'percent', decimals: 2, tone: 'indigo', hint: 'Clients des ventes « Transfert IN = Oui » / lead transfert', emailSummary: true },
-  { key: 'trEntrant', label: 'TR entrant', shortLabel: 'TR entrant', format: 'percent', decimals: 2, tone: 'gold', hint: 'Clients des autres ventes saisies / lead entrant', emailSummary: true },
-  { key: 'trGlobal', label: 'TR global', shortLabel: 'TR global', format: 'percent', decimals: 2, tone: 'green', hint: 'Tous les clients, ventes non saisies comprises / lead total', primary: true, emailSummary: true },
+  { key: 'leadTotal', label: 'Lead total', shortLabel: 'Lead', format: 'int', tone: 'teal', group: 'Leads', hint: 'Lead transfert + lead entrant', emailSummary: true },
+  { key: 'leadTransfert', label: 'Lead transfert', shortLabel: 'L. transf.', format: 'int', tone: 'indigo', group: 'Leads', hint: 'Appels traités sur la file FR_B2B_InternalTransfer (Diabolocom)', emailSummary: true },
+  { key: 'leadEntrant', label: 'Lead entrant', shortLabel: 'L. entrant', format: 'int', tone: 'gold', group: 'Leads', hint: 'Appels traités sur la file FR_B2B_ppc_Inbound (Diabolocom)', emailSummary: true },
+  { key: 'clientTotal', label: 'Nbr clients total', shortLabel: 'Clients', format: 'int', tone: 'teal', group: 'Clients', tableOnly: true, hint: 'Clients distincts ayant une vente ce jour (même compte Salesforce, sinon même téléphone, = un client), ventes non saisies comprises : numérateur du TR global' },
+  { key: 'clientTransfert', label: 'Nbr clients transfert', shortLabel: 'Cl. transf.', format: 'int', tone: 'indigo', group: 'Clients', tableOnly: true, hint: 'Clients des ventes retrouvées dans le fichier des appels avec « Transfert IN = Oui » : numérateur du TR transfert' },
+  { key: 'clientEntrant', label: 'Nbr clients entrant', shortLabel: 'Cl. entrant', format: 'int', tone: 'gold', group: 'Clients', tableOnly: true, hint: 'Clients des autres ventes retrouvées dans le fichier des appels (entrant) : numérateur du TR entrant' },
+  { key: 'trTransfert', label: 'TR transfert', shortLabel: 'TR transf.', format: 'percent', decimals: 2, tone: 'indigo', group: 'Taux de transformation', hint: 'Clients des ventes « Transfert IN = Oui » / lead transfert', emailSummary: true },
+  { key: 'trEntrant', label: 'TR entrant', shortLabel: 'TR entrant', format: 'percent', decimals: 2, tone: 'gold', group: 'Taux de transformation', hint: 'Clients des autres ventes saisies / lead entrant', emailSummary: true },
+  { key: 'trGlobal', label: 'TR global', shortLabel: 'TR global', format: 'percent', decimals: 2, tone: 'green', group: 'Taux de transformation', hint: 'Tous les clients, ventes non saisies comprises / lead total', primary: true, emailSummary: true },
 ];
 
 const empty = () => ({});

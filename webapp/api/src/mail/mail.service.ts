@@ -29,6 +29,10 @@ export interface NotificationTable {
   quietRows?: number[];
   cellLevels?: ('good' | 'warn' | 'bad' | null)[][];
   totalLevels?: ('good' | 'warn' | 'bad' | null)[];
+  /** Headings over runs of related columns ("Leads", "Clients"), by first and last column index. */
+  columnGroups?: { label: string; first: number; last: number }[];
+  /** The indicator color of each column, as the web's table shows it; null for a text column. */
+  columnTones?: (string | null)[];
 }
 
 /** One ranking of the point prod email; several sit side by side when the screen allows it. */

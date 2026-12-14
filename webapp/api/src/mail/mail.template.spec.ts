@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Notification } from './mail.service';
+import type { Notification, NotificationTable } from './mail.service';
 import { renderHtml, renderText } from './mail.template';
 
 const base: Notification = {
@@ -61,6 +61,35 @@ test('list names and team names are escaped, and the text version names each lis
   const lists = [list('<b>Équipe</b>', 'A'), list('E2', 'B')];
   assert.ok(renderHtml({ ...base, lists }, NOW, 'Africa/Tunis').includes('&lt;b&gt;Équipe'));
   assert.match(renderText({ ...base, lists }, NOW, 'Africa/Tunis'), /E2 \(1 agent\)/);
+});
+
+const ranking = (table: NotificationTable) => renderHtml({ ...base, lists: [{ title: 'Activité', meta: '2 agents', stats: [], table }] }, NOW, 'Africa/Tunis');
+
+test('every figure sits under its heading: one alignment for both, equal figure columns, figures on one line', () => {
+  const html = ranking({ columns: ['Nom & Prénom', 'Lead', 'L. transf.', 'Cl. transf.', 'TR global'], rows: [['1. Ala Naouali', '11', '1', '0', '36,36 %']], totals: ['Total', '104', '22', '2', '22,12 %'] });
+  assert.ok(!html.includes('<th'));
+  assert.match(html, /<td width="14\.71%" align="right" style="width:14\.71%;text-align:right;[^>]*>Cl\. transf\.<\/td>/);
+  assert.equal(html.match(/<col width="14\.71%"/g)?.length, 4);
+  assert.match(html, /<col width="41\.18%"/);
+  assert.match(html, /align="right" style="[^"]*white-space:nowrap;[^"]*">36,36 %<\/td>/);
+  assert.match(html, /align="left" style="[^"]*overflow-wrap:anywhere;[^"]*">1\. Ala Naouali<\/td>/);
+  assert.ok(html.includes('white-space:normal;vertical-align:bottom;border-bottom:1px solid #0E1A2B'));
+  assert.ok(!html.includes('overflow-wrap:anywhere;vertical-align:bottom'));
+  assert.ok(html.includes('min-width:366px'));
+});
+
+test('related columns share a heading and a line before them', () => {
+  const html = ranking({ columns: ['Nom', 'Lead', 'L. transf.', 'Clients', 'TR'], rows: [['1. A', '1', '2', '3', '4 %']], totals: ['Total', '1', '2', '3', '4 %'], columnGroups: [{ label: 'Leads', first: 1, last: 2 }, { label: 'Clients', first: 3, last: 3 }] });
+  assert.match(html, /<tr><td style="padding:0"><\/td><td colspan="2" align="center" style="[^"]*text-transform:uppercase;[^"]*">Leads<\/td><td colspan="1"[^>]*>Clients<\/td><td style="padding:0"><\/td><\/tr>/);
+  assert.equal(html.match(/border-left:1px solid #E3E6EB;/g)?.length, 8); // the two group headings, then the first column of each group in the heading, the row and the total
+  assert.ok(!ranking({ columns: ['Nom', 'TR'], rows: [], totals: ['Total', '4 %'] }).includes('colspan'));
+});
+
+test("column headings take the indicator color of the web's table", () => {
+  const html = ranking({ columns: ['Nom', 'Lead', 'TR'], rows: [], totals: ['Total', '1', '4 %'], columnTones: [null, 'teal', 'green'] });
+  assert.match(html, /color:#0B8288">Lead<\/td>/);
+  assert.match(html, /color:#1D8A54">TR<\/td>/);
+  assert.match(html, /color:#5F6B7A">Nom<\/td>/);
 });
 
 test('the KPI sits on the same line as the totals', () => {
