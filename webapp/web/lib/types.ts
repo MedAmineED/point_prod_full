@@ -270,6 +270,12 @@ export interface SalesPage {
   /** Agents a sale can be given to (admins only). */
   agents?: { id: number; fullName: string; team: { name: string } }[];
   sales: Sale[];
+  /** The day's sales without the filters (absent from an older API). */
+  dayTotal?: number;
+  /** The filters the API applied. */
+  filters?: { q: string | null; agent: number | null; state: 'all' | 'active' | 'removed' };
+  /** Agents with sales that day, for the agent filter. */
+  dayAgents?: { id: number; fullName: string }[];
 }
 
 export interface User {

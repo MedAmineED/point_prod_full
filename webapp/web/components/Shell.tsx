@@ -121,7 +121,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     {me?.canViewDrafts && link(`${base}/draft`, 'Brouillon', 'draft', true)}
                     {link(`${base}${me?.canViewDrafts ? '/published' : ''}`, me?.canViewDrafts ? 'Point prod publié' : 'Point prod', 'published', true)}
                     {(me?.canViewSales || me?.canManageSales) && link(`${base}/sales`, me?.canManageSales ? 'Ventes' : 'Liste des ventes', 'sales', true)}
-                    {(me?.canViewSales || me?.canManageSales) && activity.features?.includes('b2b') && link(`${base}/b2b`, 'Ventes vs fichier', 'layers', true)}
                     {canSeeRuns && link(`/runs?activity=${encodeURIComponent(activity.slug)}`, 'Extractions', 'runs', true)}
                   </motion.div>
                 )}

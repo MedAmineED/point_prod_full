@@ -25,3 +25,9 @@
 .removedCount { color: var(--bad); }
 .offer { min-width: 180px; }
 .stage { display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; color: var(--ink-2); }
+
+/* Search, agent and state filters, under the list title. */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); }
+.searchBox { flex: 1 1 260px; max-width: 420px; }
+.searchBox :global(.input) { width: 100%; min-width: 0; }
+.filters :global(.select) { width: auto; min-width: 170px; max-width: 240px; }

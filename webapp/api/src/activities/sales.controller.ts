@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { IsInt, IsString, MaxLength } from 'class-validator';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { CurrentUser, Roles, SessionUser } from '../auth/auth.decorators';
 import { fromDbDate, todayIn, toDbDate } from '../common/dates';
 import { AppConfig } from '../config/app-config';
@@ -14,6 +14,39 @@ import { AuditService } from '../audit/audit.service';
 class ReasonDto { @IsString() @MaxLength(500) reason: string; }
 class AgentDto { @IsInt() agentId: number; }
 class CommentDto { @IsString() @MaxLength(2000) text: string; }
+
+export interface SaleFilters { q: string | null; agent: number | null; state: 'all' | 'active' | 'removed' }
+
+/** Query string → filters; anything invalid is refused rather than ignored. */
+export function parseSaleFilters(rawSearch?: unknown, rawAgent?: unknown, rawState?: unknown): SaleFilters {
+  if (rawSearch !== undefined && typeof rawSearch !== 'string') throw new BadRequestException('Invalid search');
+  const q = (rawSearch ?? '').trim().slice(0, 100) || null;
+  if (rawAgent !== undefined && (typeof rawAgent !== 'string' || !/^[1-9]\d{0,9}$/.test(rawAgent))) throw new BadRequestException('Invalid agent');
+  const state = rawState ?? 'all';
+  if (state !== 'all' && state !== 'active' && state !== 'removed') throw new BadRequestException('Invalid state');
+  return { q, agent: rawAgent ? Number(rawAgent) : null, state };
+}
+
+/** Text search (case and accents ignored by the column collation), agent and state, as a Prisma where. */
+export function saleFilterWhere(filters: SaleFilters): Prisma.SaleWhereInput {
+  const and: Prisma.SaleWhereInput[] = [];
+  if (filters.q) {
+    const or: Prisma.SaleWhereInput[] = [
+      { agentName: { contains: filters.q } }, { agentMatricule: { contains: filters.q } },
+      { agent: { fullName: { contains: filters.q } } }, { opportunityName: { contains: filters.q } },
+      { externalId: { contains: filters.q } }, { phone: { contains: filters.q } },
+      { offer: { contains: filters.q } }, { provider: { contains: filters.q } },
+    ];
+    // "06 12 34 56 78" finds "0033612345678": the last 9 digits are compared.
+    const digits = filters.q.replace(/\D/g, '');
+    if (digits.length >= 6) or.push({ phone: { contains: digits.length > 9 ? digits.slice(-9) : digits.replace(/^0/, '') } });
+    and.push({ OR: or });
+  }
+  if (filters.agent) and.push({ agentId: filters.agent });
+  if (filters.state === 'active') and.push({ removedAt: null });
+  if (filters.state === 'removed') and.push({ removedAt: { not: null } });
+  return and.length ? { AND: and } : {};
+}
 
 // Owners read the sales; admins also correct them (sales.service.ts).
 @Roles(Role.OWNER, Role.ADMIN, Role.SUPERADMIN)
@@ -32,6 +65,9 @@ export class SalesController {
     @Query('date') requestedDate: string | undefined,
     @Query('page') requestedPage: string | undefined,
     @CurrentUser() user: SessionUser,
+    @Query('q') rawSearch?: string,
+    @Query('agent') rawAgent?: string,
+    @Query('state') rawState?: string,
   ) {
     if (!canViewSales(user) && !canManageSales(user)) throw new ForbiddenException('You cannot view individual sales');
     const day = requestedDate ?? todayIn(this.config.timeZone);
@@ -46,8 +82,10 @@ export class SalesController {
     const activity = await this.activities.requireAccess(slug, user);
     const definition = definitionFor(activity.definition);
     const pageSize = 50;
-    const where = { activityId: activity.id, saleDate: date };
-    const [total, removed, sales] = await Promise.all([
+    const dayWhere = { activityId: activity.id, saleDate: date };
+    const filters = parseSaleFilters(rawSearch, rawAgent, rawState);
+    const where = { ...dayWhere, ...saleFilterWhere(filters) };
+    const [total, removed, sales, dayTotal, dayAgents] = await Promise.all([
       this.prisma.sale.count({ where }),
       this.prisma.sale.count({ where: { ...where, removedAt: { not: null } } }),
       this.prisma.sale.findMany({
@@ -64,11 +102,17 @@ export class SalesController {
           _count: { select: { comments: true } },
         },
       }),
+      this.prisma.sale.count({ where: dayWhere }),
+      // The agent filter lists who has sales that day.
+      this.prisma.agent.findMany({ where: { sales: { some: dayWhere } }, select: { id: true, fullName: true }, orderBy: { fullName: 'asc' } }),
     ]);
     const manage = canManageSales(user);
     return {
       activity: { slug: activity.slug, name: activity.name }, date: day,
       page, pageSize, total, removed, totalPages: Math.ceil(total / pageSize),
+      // The day without the filters, and who the agent filter can pick.
+      dayTotal, filters,
+      dayAgents: dayAgents.map(({ id, fullName }) => ({ id, fullName })),
       canManage: manage,
       // Who a sale can be given to: the activity's agents.
       agents: manage
