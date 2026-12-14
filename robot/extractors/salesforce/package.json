@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node --env-file=.env src/index.js",
     "columns": "node --env-file=.env src/index.js --list-columns",
-    "test": "node --test"
+    "test": "node --test",
+    "unblock": "node src/unblock.js"
   },
   "engines": {
     "node": ">=20.6"

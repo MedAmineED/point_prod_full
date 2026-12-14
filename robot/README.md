@@ -46,7 +46,7 @@ npm test
 
 On Windows, use one scheduled task per activity calling `deploy/windows/run-activity.cmd <job>`; see `deploy/windows/README.md`.
 
-Sessions are kept in each extractor's `.browser-profile/` (never committed). The robot never waits for a person: a sign-in that fails makes that source fail and is reported in the run's email. If a site asks for a reCAPTCHA, run its extractor by hand (for example `npm run extract:diabolocom`) and finish in the window: the session is saved for the next runs.
+Sessions are kept in each extractor's `.browser-profile/` (never committed). The robot never waits for a person: a sign-in that fails makes that source fail and is reported in the run's email. After a failed Salesforce sign-in, no new attempt is made until `npm run salesforce:unblock` (see `extractors/salesforce/README.md`). If a site asks for a reCAPTCHA, run its extractor by hand (for example `npm run extract:diabolocom`) and finish in the window: the session is saved for the next runs.
 
 ## Configuration (no secrets)
 

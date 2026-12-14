@@ -41,3 +41,29 @@ Direct equivalents from the robot folder:
 node --env-file=.env src/index.js --job telco
 node --env-file=.env src/index.js --job conquest-energy
 ```
+
+## B2B task (added 11 December 2026, schedule set 14 December 2026)
+
+Same pattern as Telco and Energy, launcher `run-b2b.cmd` (job `b2b`). The API release with the B2B migration is live and the `b2b` activity is registered, so the robot side is the last step. The robot install root on the server is `C:\Robots` (the Telco task's action shows the real path; adapt the paths below if it differs).
+
+| Setting | B2B |
+| --- | --- |
+| Name | Point Prod - B2B |
+| Program | `C:\Windows\System32\cmd.exe` |
+| Arguments | `/d /c ""C:\Robots\deploy\windows\run-b2b.cmd""` |
+| Start in | `C:\Robots\deploy\windows` |
+| Triggers | Daily, every hour from 09:40 to 20:40 (12 runs a day), server time |
+| Security | Same account as the Telco task, "Run only when user is logged on" |
+| Settings | "Do not start a new instance"; stop the task if it runs longer than 1 hour |
+
+Hourly, not every two hours: once B2B has a run, the API watchdog emails an incident when no B2B run starts for 90 minutes between 10:00 and 21:00. Minute 40 sits after Inbound (:35, done by :36); the shared profile lock makes a run wait if two overlap anyway. A run takes under a minute. Log: `robot\logs\b2b.log`.
+
+`robot\deploy\windows\Point Prod - B2B.xml` holds this task (12 daily triggers, the action and the settings above). Import it instead of clicking through the triggers, from an administrator prompt on the server:
+
+```bat
+schtasks /Create /TN "Point Prod - B2B" /XML "C:\Robots\deploy\windows\Point Prod - B2B.xml"
+```
+
+Task Scheduler then asks nothing else, since the task runs as the importing account; open its Properties once to check the account and "Run only when user is logged on". Run it manually once (`schtasks /Run /TN "Point Prod - B2B"`), read `robot\logs\b2b.log` and the dashboard's extractions page, then leave the triggers enabled.
+
+After a failed Salesforce sign-in the extractor blocks further sign-in attempts (`extractors\salesforce\.signin-blocked`); once the cause is fixed, run `npm run salesforce:unblock` in `C:\Robots`.

@@ -39,12 +39,25 @@ export async function openLoginTools(browser, config) {
     return token;
   };
 
-  return async function readCode() {
+  return codeReader(fetchToken, code);
+}
+
+// Builds readCode({ not }): the current code, except one about to expire or one equal to `not`
+// (the code Salesforce just refused); then it waits for the next one (TOTP codes change every 30s).
+export function codeReader(fetchToken, code, wait = sleep) {
+  const next = async (token) => {
+    await wait((token.time_remaining + 1) * 1000);
+    return fetchToken();
+  };
+  return async function readCode({ not = null } = {}) {
     let token = await fetchToken();
+    if (not !== null && String(token.value) === String(not)) {
+      log.info(`login-tools: the current code was just refused, waiting ${token.time_remaining}s for the next one`);
+      token = await next(token);
+    }
     if (token.time_remaining < code.minSecondsRemaining) {
       log.info(`login-tools: code expires in ${token.time_remaining}s, waiting for the next one`);
-      await sleep((token.time_remaining + 1) * 1000);
-      token = await fetchToken();
+      token = await next(token);
     }
     return String(token.value);
   };

@@ -54,3 +54,9 @@ Create `config/reports/<name>.json`:
 ### Verification code
 
 login-tools serves its 2FA codes as JSON at `/api/2fas/`. `loginTools.code.tokenName` picks which code to use, matching the name shown on the "2FA Codes" page. If the code has less than `minSecondsRemaining` seconds left, the script waits for the next one, so it never types a code that's about to expire.
+
+If Salesforce refuses the code (expired, already used), the script waits 10 seconds, reads a code different from the refused one and tries again, at most 2 more times (`salesforce.verificationRetry` in `config/config.json`: `times`, `delayMs`). After that it gives up and the failed sign-in blocks further attempts (see below): a few spaced attempts are tolerated by Salesforce, a burst of them is not.
+
+### Failed sign-in
+
+A sign-in that fails after the password was sent (wrong password, refused or expired code, a Salesforce check) is not retried. The extractor saves a screenshot in `signin-failed.png`, writes `.signin-blocked` (time, error, page URL) and every later run fails at once with `salesforce: sign-in blocked since …` instead of trying again, so hourly runs cannot lock the account. Once the account, the password or the code is fixed, run `npm run unblock` here (from the root: `npm run salesforce:unblock`) to allow sign-ins again. A saved session that still works is used even while blocked.

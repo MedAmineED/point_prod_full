@@ -28,3 +28,7 @@ logs/
 webapp/api/config/employees-import.json
 webapp/api/config/initial-users.json
 webapp/api/config/rosters/
+
+# Local test login for the throwaway database (never committed)
+LOCAL-TEST-LOGIN.txt
+robot-b2b-update*.zip

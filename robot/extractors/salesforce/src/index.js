@@ -4,6 +4,7 @@ import { closeBrowser, launchBrowser } from '@sales-automation/shared/browser';
 import { parseReportArgs, selectReports } from '@sales-automation/shared/cli';
 import { openLoginTools } from './auth/loginTools.js';
 import { loginSalesforce } from './auth/salesforce.js';
+import { signinGuard } from './auth/signinGuard.js';
 import { runReport } from './reports/runReport.js';
 import { describeColumns, toRecords } from './reports/parse.js';
 import { writeReport } from '@sales-automation/shared/output';
@@ -24,9 +25,9 @@ async function main() {
   try {
     // Opening login-tools first means a code is ready as soon as Salesforce asks for it.
     let readCode = config.loginTools.openBeforeSalesforce ? await openLoginTools(browser, config.loginTools) : null;
-    const getCode = async () => (readCode ??= await openLoginTools(browser, config.loginTools))();
+    const getCode = async (options) => (readCode ??= await openLoginTools(browser, config.loginTools))(options);
 
-    const page = await loginSalesforce(browser, config.salesforce, getCode);
+    const page = await loginSalesforce(browser, config.salesforce, getCode, signinGuard(ROOT));
 
     for (const report of reports) {
       const result = await runReport(page, config.salesforce.appUrl, report, config.browser.timeoutMs);
