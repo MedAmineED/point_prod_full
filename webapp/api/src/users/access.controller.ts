@@ -14,6 +14,7 @@ class ActivityAccessDto {
   @IsBoolean() canManageTeams: boolean;
   /** Optional while an older web client may still send the rights without it. */
   @IsOptional() @IsBoolean() canViewSales?: boolean;
+  @IsOptional() @IsBoolean() canManageSales?: boolean;
 }
 
 class NewResponsableDto {
@@ -46,7 +47,7 @@ export class AccessController {
         select: {
           id: true, matricule: true, name: true, email: true, active: true,
           teams: { select: { teamId: true } },
-          activities: { select: { activityId: true, canEditAgents: true, canCorrect: true, canPublish: true, canManageTeams: true, canViewSales: true } },
+          activities: { select: { activityId: true, canEditAgents: true, canCorrect: true, canPublish: true, canManageTeams: true, canViewSales: true, canManageSales: true } },
         },
       }),
     ]);
@@ -92,7 +93,7 @@ export class AccessController {
 
     await this.prisma.$transaction([
       this.prisma.userActivity.deleteMany({ where: { userId } }),
-      this.prisma.userActivity.createMany({ data: body.activities.map(({ canViewSales = false, ...a }) => ({ userId, canViewSales, ...a })) }),
+      this.prisma.userActivity.createMany({ data: body.activities.map(({ canViewSales = false, canManageSales = false, ...a }) => ({ userId, canViewSales, canManageSales, ...a })) }),
       this.prisma.userTeam.deleteMany({ where: { userId } }),
       this.prisma.userTeam.createMany({ data: body.teamIds.map((teamId) => ({ userId, teamId })) }),
     ]);

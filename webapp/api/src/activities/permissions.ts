@@ -26,6 +26,7 @@ export const permissionsIn = (user: SessionUser, activityId: number): Record<Per
   canPublish: can(user, activityId, 'canPublish'),
   canManageTeams: can(user, activityId, 'canManageTeams'),
   canViewSales: can(user, activityId, 'canViewSales'),
+  canManageSales: can(user, activityId, 'canManageSales'),
 });
 
 /** Those who correct or publish work on live data; everyone else reads the published point prod. */
@@ -34,14 +35,16 @@ export const seesLive = (user: SessionUser, activityId: number) => can(user, act
 /** Owners open the draft point prod explicitly; responsables who correct or publish are on live data anyway. */
 export const canViewDrafts = (user: SessionUser): boolean => isOwner(user);
 /**
- * The sales list of an activity: admins, owners and IT everywhere; a responsable where an admin gave them the
- * right (Gestion → Accès), for the teams in their scope (see rightsScope). Reading them is not correcting them.
+ * Correcting the sales of an activity (take a wrong one out of the figures, give it to the right agent, comment):
+ * admins, owners and IT everywhere; a responsable where an admin gave them « Gérer les ventes » (Gestion → Accès),
+ * for the teams in their scope (see rightsScope).
  */
-export const canViewSales = (user: SessionUser, activityId: number): boolean => can(user, activityId, 'canViewSales');
+export const canManageSales = (user: SessionUser, activityId: number): boolean => can(user, activityId, 'canManageSales');
+/** The sales list of an activity: those who correct the sales, and the responsables given « Voir la liste des ventes ». */
+export const canViewSales = (user: SessionUser, activityId: number): boolean => can(user, activityId, 'canViewSales') || canManageSales(user, activityId);
 /** Whether any sales list is open to the account at all: refused before any lookup otherwise. */
-export const canViewAnySales = (user: SessionUser): boolean => isAdminRole(user.role) || user.activityAccess.some((a) => a.canViewSales);
-/** Admins, owners and IT correct the sales themselves: take a wrong one out, give it to the right agent, comment. */
-export const canManageSales = (user: SessionUser): boolean => isAdminRole(user.role);
+export const canViewAnySales = (user: SessionUser): boolean => isAdminRole(user.role) || user.activityAccess.some((a) => a.canViewSales || a.canManageSales);
+export const canManageAnySales = (user: SessionUser): boolean => isAdminRole(user.role) || user.activityAccess.some((a) => a.canManageSales);
 /** The change journal is read by those who run the platform (see audit/audit.controller.ts). */
 export const canViewJournal = (user: SessionUser): boolean => isAdminRole(user.role);
 export const canViewRuns = (user: SessionUser): boolean => isAdminRole(user.role);

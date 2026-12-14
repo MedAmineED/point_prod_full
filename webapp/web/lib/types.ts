@@ -31,6 +31,8 @@ export interface Rights {
   canManageTeams: boolean;
   /** The activity's sales list, read-only (true for admin roles everywhere). */
   canViewSales: boolean;
+  /** Correct the activity's sales like an admin: remove, reassign, comment (includes the list). */
+  canManageSales: boolean;
 }
 
 export interface Column {

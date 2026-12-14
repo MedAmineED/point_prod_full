@@ -44,7 +44,7 @@ export class SessionGuard implements CanActivate {
       email: user.email,
       role: user.role,
       teamIds: user.teams.map((t) => t.teamId),
-      activityAccess: user.activities.map(({ activityId, canEditAgents, canCorrect, canPublish, canManageTeams, canViewSales }) => ({ activityId, canEditAgents, canCorrect, canPublish, canManageTeams, canViewSales })),
+      activityAccess: user.activities.map(({ activityId, canEditAgents, canCorrect, canPublish, canManageTeams, canViewSales, canManageSales }) => ({ activityId, canEditAgents, canCorrect, canPublish, canManageTeams, canViewSales, canManageSales })),
     };
     if (user.mustChangePassword && !this.reflector.getAllAndOverride<boolean>(ALLOW_PENDING_PASSWORD, targets)) {
       throw new ForbiddenException('Choose your own password first');

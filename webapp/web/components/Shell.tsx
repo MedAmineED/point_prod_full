@@ -120,7 +120,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <motion.div className="rail-activity-views" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}>
                     {me?.canViewDrafts && link(`${base}/draft`, 'Brouillon', 'draft', true)}
                     {link(`${base}${me?.canViewDrafts ? '/published' : ''}`, me?.canViewDrafts ? 'Point prod publié' : 'Point prod', 'published', true)}
-                    {(me?.canManageSales || me?.permissions[activity.slug]?.canViewSales) && link(`${base}/sales`, me?.canManageSales ? 'Ventes' : 'Liste des ventes', 'sales', true)}
+                    {me?.permissions[activity.slug]?.canViewSales && link(`${base}/sales`, me.permissions[activity.slug].canManageSales ? 'Ventes' : 'Liste des ventes', 'sales', true)}
                     {canSeeRuns && link(`/runs?activity=${encodeURIComponent(activity.slug)}`, 'Extractions', 'runs', true)}
                   </motion.div>
                 )}

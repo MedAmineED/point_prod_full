@@ -8,7 +8,7 @@ import { SalesController } from './sales.controller';
 
 const person = (role: Role, matricule = 'EMP-OTHER', teamIds: number[] = [], access: Partial<SessionUser['activityAccess'][number]>[] = []): SessionUser => ({
   id: 4, matricule, role, name: 'Reader', email: 'reader@example.test', mustChangePassword: false, teamIds,
-  activityAccess: access.map((a) => ({ activityId: 1, canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false, canViewSales: false, ...a })),
+  activityAccess: access.map((a) => ({ activityId: 1, canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false, canViewSales: false, canManageSales: false, ...a })),
 });
 const reader = (teamIds: number[] = []) => person(Role.RESPONSABLE, 'EMP-RESP', teamIds, [{ activityId: 1, canViewSales: true }]);
 
@@ -21,12 +21,13 @@ function fixture() {
   records.push({ ...records[0], id: 53, activityId: 2 });
   records.push({ ...records[0], id: 54, saleDate: new Date('2026-11-03T00:00:00Z') });
   let queries = 0;
+  let agentWhere: any = null;
   const inScope = (row: any, where: any) => !where.agent || (row.agentId !== null && where.agent.teamId.in.includes(teamOf[row.agentId]));
   const matching = (where: any) => records.filter((row) => row.activityId === where.activityId && row.saleDate.getTime() === where.saleDate.getTime() && inScope(row, where));
   const prisma = {
     activity: { findUnique: async () => { queries++; return { id: 1, slug: 'telco', name: 'Telco', definition: 'telco', active: true }; } },
     team: { findMany: async () => [{ id: 1 }, { id: 2 }] },
-    agent: { findMany: async () => [{ id: 7, fullName: 'Agent', team: { name: 'Équipe 1' } }] },
+    agent: { findMany: async ({ where }: any) => { agentWhere = where; return [{ id: 7, fullName: 'Agent', team: { name: 'Équipe 1' } }]; } },
     sale: {
       count: async ({ where }: any) => { queries++; return matching(where).filter((row: any) => !where.removedAt || row.removedAt).length; },
       findMany: async ({ where, skip, take, orderBy }: any) => {
@@ -37,7 +38,7 @@ function fixture() {
     },
   };
   const controller = new SalesController(prisma as any, new ActivitiesService(prisma as any), { timeZone: 'Africa/Tunis' } as any);
-  return { list: controller.list.bind(controller), queries: () => queries };
+  return { list: controller.list.bind(controller), queries: () => queries, agentWhere: () => agentWhere };
 }
 
 // Owner capabilities come from the role, not from a named account; admins also manage the sales.
@@ -62,6 +63,19 @@ test('a responsable of the whole activity reads every sale of the day, without t
   assert.equal(page.canManage, false);
   assert.deepEqual(page.agents, []);
   assert.equal(page.sales[0].kind, '—');
+});
+
+test('a responsable with « Gérer les ventes » gets the admin actions, and gives a sale to the agents of their scope only', async () => {
+  const manager = (teamIds: number[] = []) => person(Role.RESPONSABLE, 'EMP-RESP', teamIds, [{ activityId: 1, canManageSales: true }]);
+  const whole = fixture();
+  const page = await whole.list('telco', '2026-11-04', '1', manager());
+  assert.equal(page.canManage, true);
+  assert.equal(page.total, 52);
+  assert.deepEqual(page.agents.map((a: any) => a.fullName), ['Agent']);
+  assert.equal(whole.agentWhere().team.id, undefined);
+  const leader = fixture();
+  assert.equal((await leader.list('telco', '2026-11-04', '1', manager([2]))).total, 5);
+  assert.deepEqual(leader.agentWhere().team.id, { in: [2] });
 });
 
 test('a team leader reads the sales of their teams\' agents only', async () => {

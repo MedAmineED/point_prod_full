@@ -134,6 +134,9 @@ model UserActivity {
   canManageTeams Boolean @default(false)
   /// May read the activity's sales list (the sales received from the robot, read-only), for the teams in scope.
   canViewSales  Boolean  @default(false)
+  /// May correct the activity's sales like an admin (take one out of the figures, give it to the right agent,
+  /// comment), for the teams in scope; includes the sales list.
+  canManageSales Boolean @default(false)
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activity      Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
 

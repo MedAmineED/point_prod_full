@@ -22,6 +22,8 @@ export interface ActivityAccess {
   canManageTeams: boolean;
   /** May read the activity's sales list (Gestion → Accès). */
   canViewSales: boolean;
+  /** May correct the activity's sales like an admin (remove, reassign, comment); includes the list. */
+  canManageSales: boolean;
 }
 
 export interface SessionUser {

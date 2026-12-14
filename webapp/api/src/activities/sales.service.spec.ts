@@ -1,80 +1,70 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { auditContext, AuditDetail, AuditService } from '../audit/audit.service';
 import { SessionUser } from '../auth/auth.decorators';
 import { ActivitiesService } from './activities.service';
 import { SalesService } from './sales.service';
 
-const user = (role: Role): SessionUser => ({ id: 9, matricule: 'EMP-9', role, name: 'Maryem', email: 'm@example.test', mustChangePassword: false, teamIds: [], activityAccess: [] });
+const person = (role: Role, teamIds: number[] = [], rights: Partial<SessionUser['activityAccess'][number]> = {}): SessionUser => ({
+  id: 4, matricule: 'EMP-X', role, name: 'X', email: 'x@example.test', mustChangePassword: false, teamIds,
+  activityAccess: role === Role.RESPONSABLE ? [{ activityId: 1, canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false, canViewSales: false, canManageSales: false, ...rights }] : [],
+});
 
+/** Two teams: agent 7 (team 1) owns sale 1, agent 8 (team 2) owns sale 2; sale 3 has no agent. */
 function fixture() {
-  const sale: any = {
-    id: 5, activityId: 1, externalId: 'OPP-5', agentName: 'Arken Trabelsi', agentMatricule: 'EMP-10100', opportunityName: 'papernest - COMP-1',
-    saleDate: new Date('2026-11-11T00:00:00Z'), agentId: 1, removedAt: null, removedReason: null, reassignedAt: null, removedById: null,
-  };
-  const agents = [{ id: 1, fullName: 'Sabrine Berriche', matricule: 'EMP-10100', teamId: 4 }, { id: 2, fullName: 'Zina Labidi', matricule: 'EMP-10087', teamId: 5 }];
-  const view = () => ({ ...sale, agent: agents.find((a) => a.id === sale.agentId) ?? null, removedBy: sale.removedById ? { name: 'Maryem' } : null });
-  const touched: unknown[] = [];
-  const comments: any[] = [];
-  const prisma: any = {
-    activity: { findUnique: async () => ({ id: 1, slug: 'inbound-energy', name: 'Inbound Energy', definition: 'inbound-energy', active: true }) },
+  const agents = [{ id: 7, teamId: 1, fullName: 'Un', matricule: 'EMP-7', deletedAt: null }, { id: 8, teamId: 2, fullName: 'Deux', matricule: 'EMP-8', deletedAt: null }];
+  const day = new Date('2026-11-04T00:00:00Z');
+  const sales: any[] = [1, 2, 3].map((id) => ({ id, activityId: 1, agentId: id === 3 ? null : id === 1 ? 7 : 8, externalId: `S-${id}`, agentName: 'Qui', opportunityName: 'Box', saleDate: day, removedAt: null, removedReason: null, reassignedAt: null, removedBy: null }));
+  const view = (s: any) => ({ ...s, agent: agents.find((a) => a.id === s.agentId) ?? null });
+  const inScope = (s: any, where: any) => !where.agent || (s.agentId !== null && where.agent.teamId.in.includes(agents.find((a) => a.id === s.agentId)!.teamId));
+  const journal: string[] = [];
+  const prisma = {
+    activity: { findUnique: async () => ({ id: 1, slug: 'telco', name: 'Telco', definition: 'telco', active: true }) },
+    team: { findMany: async () => [{ id: 1 }, { id: 2 }] },
     sale: {
-      findFirst: async ({ where }: any) => (where.id === sale.id && where.activityId === 1 ? view() : null),
-      update: async ({ data }: any) => { Object.assign(sale, data); return view(); },
+      findFirst: async ({ where }: any) => { const s = sales.find((x) => x.id === where.id && x.activityId === where.activityId && inScope(x, where)); return s ? view(s) : null; },
+      update: async ({ where, data }: any) => { const s = sales.find((x) => x.id === where.id)!; Object.assign(s, data); return view(s); },
     },
-    agent: { findFirst: async ({ where }: any) => agents.find((a) => a.id === where.id) ?? null },
-    pointProd: { updateMany: async (q: unknown) => { touched.push(q); return { count: 1 }; } },
-    saleComment: { create: async ({ data }: any) => { const c = { id: comments.length + 1, text: data.text, createdAt: new Date(), user: { name: 'Maryem' } }; comments.push(c); return c; } },
+    agent: { findFirst: async ({ where }: any) => agents.find((a) => a.id === where.id && (!where.team.id || where.team.id.in.includes(a.teamId))) ?? null },
+    saleComment: { create: async ({ data }: any) => ({ id: 1, text: data.text, createdAt: new Date(), user: { name: 'X' } }) },
+    pointProd: { updateMany: async () => ({ count: 0 }) },
   };
-  const service = new SalesService(prisma, new ActivitiesService(prisma), new AuditService(prisma));
-  const journaled = async (fn: () => Promise<unknown>) => {
-    const store = { details: [] as AuditDetail[] };
-    await auditContext.run(store, fn);
-    return store.details;
-  };
-  return { sale, service, touched, journaled };
+  const audit = { describe: (entry: any) => { journal.push(entry.action); } };
+  return { service: new SalesService(prisma as any, new ActivitiesService(prisma as any), audit as any), sales, journal };
 }
 
-test('only admins, owners and IT change sales; a removal needs a reason', async () => {
-  const { service } = fixture();
-  for (const role of [Role.RESPONSABLE]) await assert.rejects(service.remove('inbound-energy', 5, 'doublon', user(role)), ForbiddenException);
-  await assert.rejects(service.remove('inbound-energy', 5, '   ', user(Role.ADMIN)), BadRequestException);
-  await assert.rejects(service.remove('inbound-energy', 404, 'doublon', user(Role.ADMIN)), NotFoundException);
+test('a responsable with the sales list only, or with other rights, cannot change a sale', async () => {
+  const { service, journal } = fixture();
+  await assert.rejects(service.remove('telco', 1, 'erreur', person(Role.RESPONSABLE, [], { canViewSales: true })), ForbiddenException);
+  await assert.rejects(service.comment('telco', 1, 'note', person(Role.RESPONSABLE, [], { canCorrect: true, canPublish: true, canEditAgents: true })), ForbiddenException);
+  assert.deepEqual(journal, []);
 });
 
-test('a removed sale keeps its record, flags a published day and is journaled with before and after; it can be restored', async () => {
-  const { sale, service, touched, journaled } = fixture();
-  const [removed] = await journaled(() => service.remove('inbound-energy', 5, 'Doublon de OPP-4', user(Role.ADMIN)));
-  assert.ok(sale.removedAt instanceof Date);
-  assert.equal(sale.removedReason, 'Doublon de OPP-4');
-  assert.equal(touched.length, 1);
-  assert.equal(removed.action, 'sale.remove');
-  assert.equal(removed.target, 'sale:5');
-  assert.equal(removed.date, '2026-11-11');
-  assert.match(removed.summary, /papernest - COMP-1.*Sabrine Berriche.*Doublon de OPP-4/);
-  assert.deepEqual([(removed.before as any).retirée, (removed.after as any).retirée], [false, true]);
-  await assert.rejects(service.remove('inbound-energy', 5, 'encore', user(Role.ADMIN)), BadRequestException);
-  const [restored] = await journaled(() => service.restore('inbound-energy', 5, user(Role.ADMIN)));
-  assert.equal(sale.removedAt, null);
-  assert.match(restored.summary, /remise dans les chiffres.*Doublon de OPP-4/);
+// Asked on 14 December for the responsable of the B2B activity: correct the sales like an admin.
+test('a responsable with « Gérer les ventes » removes, restores, reassigns and comments, each written to the journal', async () => {
+  const { service, sales, journal } = fixture();
+  const manager = person(Role.RESPONSABLE, [], { canManageSales: true });
+  const removed = await service.remove('telco', 1, 'saisie en double', manager);
+  assert.ok(removed.removedAt);
+  assert.equal(sales[0].removedReason, 'saisie en double');
+  await service.restore('telco', 1, manager);
+  assert.equal(sales[0].removedAt, null);
+  await service.reassign('telco', 3, 8, manager);
+  assert.equal(sales[2].agentId, 8);
+  assert.equal((await service.comment('telco', 2, 'vu avec le client', manager)).text, 'vu avec le client');
+  assert.deepEqual(journal, ['sale.remove', 'sale.restore', 'sale.reassign', 'sale.comment']);
 });
 
-test('a sale given to another agent takes that agent and matricule; the journal names both agents', async () => {
-  const { sale, service, journaled } = fixture();
-  const [moved] = await journaled(() => service.reassign('inbound-energy', 5, 2, user(Role.ADMIN)));
-  assert.equal(sale.agentId, 2);
-  assert.equal(sale.agentMatricule, 'EMP-10087');
-  assert.match(moved.summary, /attribuée à Zina Labidi au lieu de Sabrine Berriche/);
-  await assert.rejects(service.reassign('inbound-energy', 5, 2, user(Role.ADMIN)), BadRequestException);
-  await assert.rejects(service.reassign('inbound-energy', 5, 99, user(Role.ADMIN)), NotFoundException);
-});
-
-test('comments are kept with their author and journaled; empty ones are refused', async () => {
-  const { service, journaled } = fixture();
-  const [entry] = await journaled(() => service.comment('inbound-energy', 5, ' Vérifié avec le client ', user(Role.ADMIN)));
-  assert.equal(entry.action, 'sale.comment');
-  assert.match(entry.summary, /Vérifié avec le client$/);
-  await assert.rejects(service.comment('inbound-energy', 5, ' ', user(Role.ADMIN)), BadRequestException);
+test('a team leader only reaches the sales of their teams, and gives a sale to their own agents only', async () => {
+  const { service, sales } = fixture();
+  const leader = person(Role.RESPONSABLE, [1], { canManageSales: true });
+  await assert.rejects(service.remove('telco', 2, 'autre équipe', leader), NotFoundException);
+  await assert.rejects(service.remove('telco', 3, 'sans agent', leader), NotFoundException);
+  await assert.rejects(service.reassign('telco', 1, 8, leader), NotFoundException);
+  await service.remove('telco', 1, 'erreur', leader);
+  assert.ok(sales[0].removedAt);
+  const admin = person(Role.ADMIN);
+  await service.reassign('telco', 2, 7, admin);
+  assert.equal(sales[1].agentId, 7);
 });

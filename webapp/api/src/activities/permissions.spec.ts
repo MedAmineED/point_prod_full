@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import { Role } from '@prisma/client';
 import { SessionUser } from '../auth/auth.decorators';
 import { publicRow } from '../point-prod/point-prod.service';
-import { can, canManageSales, canViewAnySales, canViewDrafts, canViewSales, isAdminRole, rightsScope, seesLive } from './permissions';
+import { can, canManageAnySales, canManageSales, canViewAnySales, canViewDrafts, canViewSales, isAdminRole, rightsScope, seesLive } from './permissions';
 
 const person = (role: Role, teamIds: number[] = [], rights: Partial<SessionUser['activityAccess'][number]> = {}): SessionUser => ({
   id: 1, matricule: 'X', mustChangePassword: false, name: 'X', email: 'x@x', role, teamIds,
-  activityAccess: role === Role.RESPONSABLE ? [{ activityId: 1, canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false, canViewSales: false, ...rights }] : [],
+  activityAccess: role === Role.RESPONSABLE ? [{ activityId: 1, canEditAgents: false, canCorrect: false, canPublish: false, canManageTeams: false, canViewSales: false, canManageSales: false, ...rights }] : [],
 });
 
 // IT (superadmin) has every admin right too: publish, correct, agents, teams, sales (asked on 13 November).
 test('admins, owners and IT may do everything', () => {
   for (const role of [Role.ADMIN, Role.OWNER, Role.SUPERADMIN]) {
-    for (const right of ['canEditAgents', 'canCorrect', 'canPublish', 'canManageTeams', 'canViewSales'] as const) assert.equal(can(person(role), 1, right), true, `${role} ${right}`);
-    assert.equal(canManageSales(person(role)), true);
+    for (const right of ['canEditAgents', 'canCorrect', 'canPublish', 'canManageTeams', 'canViewSales', 'canManageSales'] as const) assert.equal(can(person(role), 1, right), true, `${role} ${right}`);
+    assert.equal(canManageSales(person(role), 1), true);
     assert.equal(isAdminRole(role), true);
   }
   assert.equal(isAdminRole(Role.RESPONSABLE), false);
@@ -66,6 +66,20 @@ test('reading the sales does not open the draft point prod: only owners open it 
   assert.equal(canViewDrafts(person(Role.OWNER)), true);
   assert.equal(canViewDrafts(person(Role.ADMIN)), false);
   assert.equal(canViewDrafts(person(Role.RESPONSABLE, [], { canViewSales: true })), false);
+});
+
+// « Gérer les ventes » (asked the same day): the responsable corrects the sales like an admin, and so reads them.
+test('the manage right includes the sales list; a mere reader does not correct', () => {
+  const manager = person(Role.RESPONSABLE, [], { canManageSales: true });
+  assert.equal(canManageSales(manager, 1), true);
+  assert.equal(canViewSales(manager, 1), true);
+  assert.equal(canManageSales(manager, 2), false);
+  assert.equal(canViewAnySales(manager), true);
+  assert.equal(canManageAnySales(manager), true);
+  const reader = person(Role.RESPONSABLE, [], { canViewSales: true });
+  assert.equal(canManageSales(reader, 1), false);
+  assert.equal(canManageAnySales(reader), false);
+  for (const role of [Role.ADMIN, Role.OWNER, Role.SUPERADMIN]) assert.equal(canManageAnySales(person(role)), true, role);
 });
 
 // The role guard runs before the right is checked: the sales routes must let the role in.

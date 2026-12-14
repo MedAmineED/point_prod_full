@@ -5,7 +5,7 @@ import type { SessionUser } from '../auth/auth.decorators';
 import { fromDbDate } from '../common/dates';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivitiesService } from './activities.service';
-import { canManageSales, canViewSales } from './permissions';
+import { canManageAnySales, canManageSales, canViewSales } from './permissions';
 
 const saleView = {
   id: true, externalId: true, agentName: true, agentMatricule: true, opportunityName: true, saleDate: true,
@@ -16,6 +16,9 @@ const saleView = {
 
 type SaleRecord = Prisma.SaleGetPayload<{ select: typeof saleView }>;
 
+/** A team leader's rights only reach the sales of their teams' agents; undefined scope = the whole activity. */
+const inTeams = (scope?: number[]): Prisma.SaleWhereInput => (scope ? { agent: { teamId: { in: scope } } } : {});
+
 /** "Vente « EDF - ENERGY-1 » (Zahra Jlassi, 2026-11-11)" */
 const describe = (sale: SaleRecord) => `Vente « ${sale.opportunityName} » (${sale.agent?.fullName ?? sale.agentName}, ${fromDbDate(sale.saleDate)})`;
 const snapshot = (sale: SaleRecord) => ({
@@ -25,9 +28,9 @@ const snapshot = (sale: SaleRecord) => ({
 });
 
 /**
- * What admins may do with a sale the robot stored: take it out of the figures (it stays stored and
- * the robot never brings it back), put it back, give it to another agent, comment on it. Each change
- * is described for the journal with the sale before and after.
+ * What admins, and the responsables given « Gérer les ventes », may do with a sale the robot stored: take it
+ * out of the figures (it stays stored and the robot never brings it back), put it back, give it to another
+ * agent, comment on it. Each change is described for the journal with the sale before and after.
  */
 @Injectable()
 export class SalesService {
@@ -37,12 +40,19 @@ export class SalesService {
     private readonly audit: AuditService,
   ) {}
 
+  /** Which teams the user's rights reach in the activity: undefined for all of them. */
+  private scopeOf(activity: Activity, user: SessionUser): Promise<number[] | undefined> {
+    return user.role === Role.RESPONSABLE ? this.activities.scope(activity, user) : Promise.resolve(undefined);
+  }
+
   private async editable(slug: string, id: number, user: SessionUser) {
-    if (!canManageSales(user)) throw new ForbiddenException('You cannot change sales');
+    if (!canManageAnySales(user)) throw new ForbiddenException('You cannot change sales');
     const activity = await this.activities.requireAccess(slug, user);
-    const sale = await this.prisma.sale.findFirst({ where: { id, activityId: activity.id }, select: saleView });
+    if (!canManageSales(user, activity.id)) throw new ForbiddenException('You cannot change the sales of this activity');
+    const scope = await this.scopeOf(activity, user);
+    const sale = await this.prisma.sale.findFirst({ where: { id, activityId: activity.id, ...inTeams(scope) }, select: saleView });
     if (!sale) throw new NotFoundException('Sale not found');
-    return { activity, sale };
+    return { activity, sale, scope };
   }
 
   /** A published day whose sales changed is flagged, like after a correction. */
@@ -81,9 +91,9 @@ export class SalesService {
   }
 
   async reassign(slug: string, id: number, agentId: number, user: SessionUser) {
-    const { activity, sale } = await this.editable(slug, id, user);
+    const { activity, sale, scope } = await this.editable(slug, id, user);
     if (sale.agentId === agentId) throw new BadRequestException('The sale already belongs to this agent');
-    const agent = await this.prisma.agent.findFirst({ where: { id: agentId, deletedAt: null, team: { activityId: activity.id } } });
+    const agent = await this.prisma.agent.findFirst({ where: { id: agentId, deletedAt: null, team: { activityId: activity.id, ...(scope ? { id: { in: scope } } : {}) } } });
     if (!agent) throw new NotFoundException('Agent not found in this activity');
     const after = await this.prisma.sale.update({
       where: { id },
@@ -103,8 +113,7 @@ export class SalesService {
   async comments(slug: string, id: number, user: SessionUser) {
     const activity = await this.activities.requireAccess(slug, user);
     if (!canViewSales(user, activity.id)) throw new ForbiddenException('You cannot view the sales of this activity');
-    const scope = user.role === Role.RESPONSABLE ? await this.activities.scope(activity, user) : undefined;
-    const sale = await this.prisma.sale.findFirst({ where: { id, activityId: activity.id, ...(scope ? { agent: { teamId: { in: scope } } } : {}) }, select: { id: true } });
+    const sale = await this.prisma.sale.findFirst({ where: { id, activityId: activity.id, ...inTeams(await this.scopeOf(activity, user)) }, select: { id: true } });
     if (!sale) throw new NotFoundException('Sale not found');
     return this.prisma.saleComment.findMany({
       where: { saleId: id }, orderBy: { id: 'asc' },

@@ -49,7 +49,7 @@ export function saleFilterWhere(filters: SaleFilters): Prisma.SaleWhereInput {
 }
 
 // Owners read the sales, and so do the responsables given the right in Gestion → Accès (for the teams in their
-// scope); admins also correct them (sales.service.ts).
+// scope); admins, and the responsables given « Gérer les ventes », also correct them (sales.service.ts).
 @Roles(Role.OWNER, Role.ADMIN, Role.SUPERADMIN, Role.RESPONSABLE)
 @Controller('activities/:slug/sales')
 export class SalesController {
@@ -110,7 +110,7 @@ export class SalesController {
       // The agent filter lists who has sales that day.
       this.prisma.agent.findMany({ where: { sales: { some: dayWhere } }, select: { id: true, fullName: true }, orderBy: { fullName: 'asc' } }),
     ]);
-    const manage = canManageSales(user);
+    const manage = canManageSales(user, activity.id);
     return {
       activity: { slug: activity.slug, name: activity.name }, date: day,
       page, pageSize, total, removed, totalPages: Math.ceil(total / pageSize),
@@ -118,9 +118,9 @@ export class SalesController {
       dayTotal, filters,
       dayAgents: dayAgents.map(({ id, fullName }) => ({ id, fullName })),
       canManage: manage,
-      // Who a sale can be given to: the activity's agents.
+      // Who a sale can be given to: the activity's agents, or a team leader's own teams' agents.
       agents: manage
-        ? await this.prisma.agent.findMany({ where: { deletedAt: null, team: { activityId: activity.id } }, select: { id: true, fullName: true, team: { select: { name: true } } }, orderBy: { fullName: 'asc' } })
+        ? await this.prisma.agent.findMany({ where: { deletedAt: null, team: { activityId: activity.id, ...(scope ? { id: { in: scope } } : {}) } }, select: { id: true, fullName: true, team: { select: { name: true } } }, orderBy: { fullName: 'asc' } })
         : [],
       // The kind of each sale is named by the definition, so the web does not know the activities' rules.
       sales: sales.map(({ _count, removedBy, ...sale }) => ({ ...sale, removedBy: removedBy?.name ?? null, comments: _count?.comments ?? 0, kind: definition.describeSale(sale) })),
