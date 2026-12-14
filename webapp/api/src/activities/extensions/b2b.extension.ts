@@ -6,8 +6,8 @@ import { ActivityExtension } from './activity-extension';
 // B2B: every value of the row comes from here (the b2b definition only declares the columns).
 // Leads per Diabolocom queue and sales classified with the agents' call log; see b2b/b2b-matching.ts.
 
-/** Row keys kept for totals but shown nowhere: the public page drops them too. */
-const PRIVATE_KEYS = ['clientTransfert', 'clientEntrant', 'clientTotal', 'nonSaisies'];
+/** Row keys kept for the calculations but shown nowhere: the public page drops them too (the client counts are columns of the definition). */
+const PRIVATE_KEYS = ['nonSaisies'];
 
 export const b2bExtension: ActivityExtension = {
   key: 'b2b',

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseB2bCalls } from './b2b-calls-parser';
-import { b2bRowValues, CallIndex, CallRef, countAgent, idsFromLink, INBOUND_QUEUE, phoneKey, sfId, TRANSFER_QUEUE } from './b2b-matching';
+import { b2bRowValues, CallIndex, CallRef, countAgent, idsFromLink, INBOUND_QUEUE, phoneKey, sfId, sumCounts, TRANSFER_QUEUE } from './b2b-matching';
 import { b2b } from '../activities/definitions/b2b';
+import { b2bExtension } from '../activities/extensions/b2b.extension';
 
 const call = (over: Partial<CallRef>): CallRef => ({ sourceId: 'APP-1', date: '2026-12-11', opportunityId: null, accountId: null, phone: null, transferIn: null, ...over });
 
@@ -90,7 +91,43 @@ test('the call log is read by header names and skips blank lines', () => {
 });
 
 test('the B2B table shows the columns asked, ranked by TR global', () => {
-  assert.deepEqual(b2b.columns.map((c) => c.label), ['Nom & Prénom', 'Lead total', 'Lead transfert', 'Lead entrant', 'TR transfert', 'TR entrant', 'TR global']);
+  assert.deepEqual(
+    b2b.columns.map((c) => c.label),
+    ['Nom & Prénom', 'Lead total', 'Lead transfert', 'Lead entrant', 'Nbr clients total', 'Nbr clients transfert', 'Nbr clients entrant', 'TR transfert', 'TR entrant', 'TR global'],
+  );
   assert.equal(b2b.columns.find((c) => c.primary)?.key, 'trGlobal');
   assert.deepEqual(b2b.extensions, ['b2b']);
+  // The client counts are table columns: the cards, the team comparison and the email summary keep the leads and the TRs.
+  assert.deepEqual(b2b.columns.filter((c) => c.tableOnly).map((c) => c.key), ['clientTotal', 'clientTransfert', 'clientEntrant']);
+});
+
+test('every B2B column has a computed value, and none is hidden from the public page', () => {
+  const row = b2bRowValues(countAgent([], []));
+  for (const column of b2b.columns.filter((c) => c.key !== 'name')) {
+    assert.ok(column.key in row, `${column.key} is computed`);
+    assert.ok(!b2bExtension.privateRowKeys.includes(column.key), `${column.key} is shown on the public page`);
+  }
+  assert.deepEqual(b2bExtension.privateRowKeys, ['nonSaisies']);
+});
+
+test('the Nbr clients columns are the numerators of the TRs; a client sold through both channels counts once in the total', () => {
+  const leads = [{ queue: TRANSFER_QUEUE, leads: 5 }, { queue: INBOUND_QUEUE, leads: 8 }];
+  const sales = [
+    { externalId: '1', accountId: '001A00000000001', date: '2026-12-14', channel: 'transfer' as const },
+    { externalId: '2', accountId: '001A00000000001IAS', date: '2026-12-14', channel: 'inbound' as const },
+    { externalId: '3', accountId: '001A00000000002', date: '2026-12-14', channel: 'inbound' as const },
+    { externalId: '4', phone: '0612345678', date: '2026-12-14', channel: 'unmatched' as const },
+  ];
+  const row = b2bRowValues(countAgent(leads, sales));
+  assert.equal(row.clientTransfert, 1);
+  assert.equal(row.clientEntrant, 2);
+  // Account 1 once, account 2, and the phone of the sale "non saisie": it counts in the total only.
+  assert.equal(row.clientTotal, 3);
+  assert.equal(row.trTransfert, row.clientTransfert / row.leadTransfert);
+  assert.equal(row.trEntrant, row.clientEntrant / row.leadEntrant);
+  assert.equal(row.trGlobal, row.clientTotal / row.leadTotal);
+  // Totals and team totals add the agents' counts up, as the TRs' numerators do.
+  const totals = b2bRowValues(sumCounts([row, row]));
+  assert.deepEqual([totals.clientTotal, totals.clientTransfert, totals.clientEntrant], [6, 2, 4]);
+  assert.equal(totals.trGlobal, 6 / 26);
 });

@@ -140,7 +140,7 @@ export function b2bRowValues(c: B2bCounts) {
     trTransfert: ratio(c.clientTransfert, c.leadTransfert),
     trEntrant: ratio(c.clientEntrant, c.leadEntrant),
     trGlobal: ratio(c.clientTotal, leadTotal),
-    // Kept for the totals and the team totals; hidden on the public page.
+    // The « Nbr clients » columns, numerators of the TRs; nonSaisies stays private to the API.
     clientTransfert: c.clientTransfert,
     clientEntrant: c.clientEntrant,
     clientTotal: c.clientTotal,
