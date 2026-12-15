@@ -14,9 +14,9 @@
     "extract:diabolocom": "npm --prefix extractors/diabolocom start",
     "extract:grafana": "npm --prefix extractors/grafana start",
     "extract:all": "npm run extract:salesforce && npm run extract:diabolocom && npm run extract:grafana",
-    "robot": "npm --prefix robot start",
-    "robot:push": "npm --prefix robot run push",
-    "robot:schedule": "npm --prefix robot run schedule",
+    "robot": "npm --prefix robot start --",
+    "robot:push": "npm --prefix robot run push --",
+    "robot:schedule": "npm --prefix robot run schedule --",
     "test": "npm test --workspaces --if-present",
     "salesforce:unblock": "npm --prefix extractors/salesforce run unblock"
   }
