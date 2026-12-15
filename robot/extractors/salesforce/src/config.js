@@ -10,7 +10,8 @@ function validateReport(report, file) {
   if (!/^00O\w{12,15}$/.test(report.reportId ?? '')) fail('"reportId" must be a Salesforce report id (00O...)');
   for (const filter of report.filters ?? []) {
     if (!Number.isInteger(filter.index) || filter.index < 0) fail(`filter "${filter.label}" needs a numeric "index"`);
-    if (!Array.isArray(filter.values) || filter.values.length === 0) fail(`filter "${filter.label}" needs "values"`);
+    if (filter.values === 'all') continue; // every value the report offers for this filter, read from the report at run time
+    if (!Array.isArray(filter.values) || filter.values.length === 0) fail(`filter "${filter.label}" needs "values" (a list, or "all")`);
     if (filter.values.some((v) => v.includes(','))) fail(`filter "${filter.label}" values cannot contain commas`);
   }
   for (const column of report.columns ?? []) {

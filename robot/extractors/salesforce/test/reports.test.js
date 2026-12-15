@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReportUrl, extractReportResult, filterMismatches } from '../src/reports/runReport.js';
+import { buildReportUrl, extractDescribe, extractReportResult, filterMismatches, offeredValues, resolveAllFilters } from '../src/reports/runReport.js';
 import { describeColumns, toRecords } from '../src/reports/parse.js';
 import { toCsv } from '@sales-automation/shared/output';
 
@@ -106,9 +106,109 @@ test('describeFilters lists every applied filter with its position, so a filter 
   assert.deepEqual(describeFilters({}), []);
 });
 
-test('the B2B report pins the team and the site and leaves the record type to the saved report (« Toutes »)', async () => {
+test('the B2B report pins the team and the site and takes every record type the report offers', async () => {
   const { readFile } = await import('node:fs/promises');
   const report = JSON.parse(await readFile(new URL('../config/reports/ncc-tunis-b2b-daily-sales.json', import.meta.url), 'utf8'));
-  assert.deepEqual(report.filters.map((f) => [f.index, f.label]), [[0, 'Equipe'], [2, "Site d'affectation"]]);
+  assert.deepEqual(report.filters.map((f) => [f.index, f.values === 'all' ? 'all' : f.values.length]), [[0, 1], [1, 'all'], [2, 1]]);
   assert.match(report.description, /Toutes/);
+});
+
+const describeBody = {
+  actions: [{ state: 'SUCCESS', returnValue: {
+    attributes: { reportId: '00OAM000000L2D32AK' },
+    reportMetadata: { reportFilters: [{ column: 'User.Equipe__c', operator: 'equals', value: 'IVR1' }, { column: 'RECORDTYPE', operator: 'equals', value: ',France : Opportunité Box,Old type' }, { column: 'User.AssignementSite__c', operator: 'equals', value: 'NCC - Tunis' }] },
+    reportExtendedMetadata: { detailColumnInfo: { RECORDTYPE: { filterValues: [{ name: 'France : Opportunité Box', label: 'France : Opportunité Box' }, { name: 'France : Opportunité Mobile', label: 'France : Opportunité Mobile' }] } } },
+    reportTypeMetadata: { categories: { Opp: { columns: { 'User.Equipe__c': { filterValues: [{ name: 'IVR1' }, { name: 'Conquest' }] } } } } },
+  } }],
+};
+const allReport = { name: 'all', reportId: '00OAM000000L2D32AK', filters: [{ index: 0, label: 'Equipe', values: ['IVR1'] }, { index: 1, label: 'Type', values: 'all' }, { index: 2, label: 'Site', values: ['NCC - Tunis'] }] };
+
+test('a filter set to "all" is left out of the URL until resolved, then carries every offered value', () => {
+  assert.equal(buildReportUrl('https://x.lightning.force.com', allReport), 'https://x.lightning.force.com/lightning/r/Report/00OAM000000L2D32AK/view?fv0=IVR1&fv2=NCC%20-%20Tunis');
+  const resolved = resolveAllFilters(extractDescribe(describeBody, '00OAM000000L2D32AK'), allReport);
+  assert.deepEqual(resolved, { 1: ['France : Opportunité Box', 'France : Opportunité Mobile'] }, 'from the report, not from its saved (stale, empty-valued) filter');
+  assert.equal(buildReportUrl('https://x.lightning.force.com', allReport, resolved), 'https://x.lightning.force.com/lightning/r/Report/00OAM000000L2D32AK/view?fv0=IVR1&fv1=France%20%3A%20Opportunit%C3%A9%20Box%2CFrance%20%3A%20Opportunit%C3%A9%20Mobile&fv2=NCC%20-%20Tunis');
+});
+
+test('offered values come from the detail column info, else from the report type columns; none is an error', () => {
+  const describe = extractDescribe(describeBody, '00OAM000000L2D32AK');
+  assert.deepEqual(offeredValues(describe, 0), ['IVR1', 'Conquest']);
+  assert.throws(() => offeredValues(describe, 2), /offers no values for filter 2 \(User\.AssignementSite__c\)/);
+  assert.throws(() => offeredValues(describe, 7), /no filter 7/);
+  assert.equal(extractDescribe(describeBody, '00Oother'), null);
+});
+
+test('filterMismatches checks a resolved "all" filter against the applied values', () => {
+  const resolved = { 1: ['A', 'B'] };
+  const applied = (value) => ({ reportMetadata: { reportFilters: [{ value: 'IVR1' }, { value }, { value: 'NCC - Tunis' }] } });
+  assert.deepEqual(filterMismatches(applied('B,A'), allReport, resolved), []);
+  assert.equal(filterMismatches(applied(',A,B'), allReport, resolved).length, 1, 'an empty value in the applied filter is a mismatch');
+});
+
+// A report page: goto() delivers the run-report answer `body` on the goto number `answerOn` (never when 0).
+function fakeReportPage({ answerOn = 1, body, describe = null }) {
+  const listeners = new Set();
+  const opened = [];
+  return {
+    gotos: () => opened.length,
+    opened,
+    url: () => 'https://papernest.lightning.force.com/lightning/r/Report/00OX/view',
+    on: (event, fn) => listeners.add(fn),
+    off: (event, fn) => listeners.delete(fn),
+    goto: async (url) => {
+      opened.push(url);
+      if (describe) for (const fn of [...listeners]) await fn({ url: () => 'https://papernest.lightning.force.com/aura?r=0&ReportPage.describeReport=1', json: async () => describe });
+      if (opened.length !== answerOn) return;
+      for (const fn of [...listeners]) await fn({ url: () => 'https://papernest.lightning.force.com/aura?r=1&ReportPage.runReport=1', json: async () => body });
+    },
+  };
+}
+const reportX = { name: 'x', reportId: '00OX', filters: [] };
+const goodBody = { actions: [{ state: 'SUCCESS', returnValue: { attributes: { reportId: '00OX' }, factMap: { 'T!T': {} }, reportMetadata: {} } }] };
+
+test('runReport: the data of the first load is returned, no second load', async () => {
+  const { runReport } = await import('../src/reports/runReport.js');
+  const page = fakeReportPage({ answerOn: 1, body: goodBody });
+  assert.equal((await runReport(page, 'https://papernest.lightning.force.com', reportX, 50)).attributes.reportId, '00OX');
+  assert.equal(page.gotos(), 1);
+});
+
+test('runReport: a report page that delivers nothing within the time limit is opened once more', async () => {
+  const { runReport } = await import('../src/reports/runReport.js');
+  const page = fakeReportPage({ answerOn: 2, body: goodBody });
+  assert.equal((await runReport(page, 'https://papernest.lightning.force.com', reportX, 50)).attributes.reportId, '00OX');
+  assert.equal(page.gotos(), 2);
+});
+
+test('runReport: still nothing after the second load: the failure says so, with the page', async () => {
+  const { runReport } = await import('../src/reports/runReport.js');
+  const page = fakeReportPage({ answerOn: 0 });
+  await assert.rejects(
+    runReport(page, 'https://papernest.lightning.force.com', reportX, 50),
+    /Report "x": no report data received within 0\.05s \(page at https:\/\/papernest\.lightning\.force\.com\/lightning\/r\/Report\/00OX\/view\)/,
+  );
+  assert.equal(page.gotos(), 2);
+});
+
+test('runReport: an answer without usable data is reported as such, with its state and error', async () => {
+  const { runReport } = await import('../src/reports/runReport.js');
+  const page = fakeReportPage({ answerOn: 1, body: { actions: [{ state: 'ERROR', error: [{ message: 'Report not found' }] }] } });
+  await assert.rejects(
+    runReport(page, 'https://papernest.lightning.force.com', reportX, 50, 1),
+    /Report "x": no usable report data received \(run-report answers: ERROR \(Report not found\)\)/,
+  );
+});
+
+test('runReport with an "all" filter: one load for the description, then the run with every offered value', async () => {
+  const { runReport } = await import('../src/reports/runReport.js');
+  const report = { name: 'x', reportId: '00OAM000000L2D32AK', filters: [{ index: 1, label: 'Type', values: 'all' }] };
+  const data = { actions: [{ state: 'SUCCESS', returnValue: { attributes: { reportId: '00OAM000000L2D32AK' }, factMap: { 'T!T': {} }, reportMetadata: { reportFilters: [{ value: 'IVR1' }, { value: 'France : Opportunité Box,France : Opportunité Mobile' }] } } }] };
+  // The data arrives on the second load only: the first one, without the filter, is the description's.
+  const page = fakeReportPage({ answerOn: 2, body: data, describe: describeBody });
+  const result = await runReport(page, 'https://papernest.lightning.force.com', report, 50);
+  assert.equal(result.attributes.reportId, '00OAM000000L2D32AK');
+  assert.deepEqual(page.opened, [
+    'https://papernest.lightning.force.com/lightning/r/Report/00OAM000000L2D32AK/view',
+    'https://papernest.lightning.force.com/lightning/r/Report/00OAM000000L2D32AK/view?fv1=France%20%3A%20Opportunit%C3%A9%20Box%2CFrance%20%3A%20Opportunit%C3%A9%20Mobile',
+  ]);
 });

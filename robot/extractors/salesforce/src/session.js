@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { closeBrowser, launchBrowser } from '@sales-automation/shared/browser';
 import { reportNamed } from '@sales-automation/shared/config';
@@ -35,7 +36,20 @@ export async function openSession({ config: given } = {}) {
     throw err;
   }
 
-  const run = (report) => runReport(page, config.salesforce.appUrl, report, config.browser.timeoutMs);
+  // A report that fails leaves a screenshot of its page next to the outputs, for the diagnosis.
+  const run = async (report) => {
+    try {
+      return await runReport(page, config.salesforce.appUrl, report, config.browser.timeoutMs);
+    } catch (err) {
+      const dir = path.resolve(ROOT, config.outputDir, report.name);
+      const shot = path.join(dir, `${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)}-failed.png`);
+      await mkdir(dir, { recursive: true })
+        .then(() => page.screenshot({ path: shot }))
+        .then(() => log.info(`report "${report.name}": screenshot of the page -> ${shot}`))
+        .catch(() => {});
+      throw err;
+    }
+  };
   return {
     site: SITE,
     reports: config.reports,

@@ -1,6 +1,6 @@
 {
   "name": "ncc-tunis-b2b-daily-sales",
-  "description": "Ventes du jour B2B, NCC - Tunis : équipe « Sales - Mkt - KAM  - Strat » (deux espaces avant le dernier tiret, comme dans Salesforce). Le filtre « Type d'enregistrement de l'opportunité » (le 2e filtre du rapport, index 1) n'est pas forcé ici : il garde la valeur enregistrée dans le rapport, où « Toutes » est sélectionné, donc tous les types d'enregistrement sans les énumérer. Site d'affectation forcé à NCC - Tunis comme les autres rapports.",
+  "description": "Ventes du jour B2B, NCC - Tunis : équipe « Sales - Mkt - KAM  - Strat » (deux espaces avant le dernier tiret, comme dans Salesforce), tous les types d'enregistrement : « Type d'enregistrement de l'opportunité » (2e filtre, index 1) vaut \"all\", le robot y met tous les types que le rapport propose, lus dans le rapport à chaque exécution (rien à énumérer ici, un nouveau type est pris automatiquement). La valeur « Toutes » enregistrée dans le rapport n'est pas utilisable : Salesforce l'enregistre avec une valeur vide et la page du rapport ne finit jamais de charger. Site d'affectation forcé à NCC - Tunis comme les autres rapports.",
   "reportId": "00OAM000000L2D32AK",
   "filters": [
     {
@@ -9,6 +9,11 @@
       "values": [
         "Sales - Mkt - KAM  - Strat"
       ]
+    },
+    {
+      "index": 1,
+      "label": "Type d'enregistrement de l'opportunité",
+      "values": "all"
     },
     {
       "index": 2,

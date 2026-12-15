@@ -14,6 +14,10 @@ export const DEFAULT_VERIFICATION_RETRY = { times: 1, delayMs: 10_000 };
 // How often the page is looked at while a sign-in step is awaited.
 export const POLL_MS = 500;
 
+// How long a session kept from a previous run may take to land in the app: Lightning sends the browser
+// through my.salesforce.com (frontdoor, contentDoor) first, a few redirects that take a second or two.
+export const REUSE_WAIT_MS = 15_000;
+
 // The message Salesforce shows on its login or verification page when it refuses a sign-in.
 async function shownError(page) {
   return page
@@ -49,16 +53,23 @@ async function typeCode(page, selector, code) {
 // Types a verification code and submits it. When Salesforce refuses the code (expired, already used),
 // waits retry.delayMs and tries a fresh one, at most retry.times more times, then gives up: a few
 // spaced attempts are tolerated, a burst of them gets the account blocked. Returns the attempts made.
-export async function submitVerificationCode(page, selectors, getCode, retry = DEFAULT_VERIFICATION_RETRY, wait = sleep) {
+// An accepted code starts a chain of redirects (contentDoor, the session page, then the app) that
+// replaces the page several times, so the outcome is watched until it settles (signInStep): a single
+// look can fall between two documents and fail with "Cannot find context".
+export async function submitVerificationCode(page, config, getCode, { retry = DEFAULT_VERIFICATION_RETRY, timeoutMs = 60_000, wait = sleep } = {}) {
+  const { selectors } = config;
   let code = null;
   for (let attempt = 1; ; attempt++) {
     code = await getCode({ not: code });
     await typeCode(page, selectors.verificationInput, code);
     await submitAndWait(page, selectors.verificationSubmit);
-    if (!(await page.$(selectors.verificationInput))) return attempt;
+    const step = await signInStep(page, config, timeoutMs, wait);
+    if (step === 'app') return attempt;
+    if (step === null) throw await notInApp(page);
 
     const shown = await shownError(page);
     const detail = shown ? ` (page says: "${shown}")` : '';
+    if (step === 'login') throw new Error(`salesforce: sign-in refused after the verification code${detail} (stopped at ${page.url()})`);
     if (attempt > retry.times) throw new Error(`salesforce: verification code refused ${attempt} times${detail}, giving up`);
     log.warn(`salesforce: verification code refused${detail}, waiting ${retry.delayMs / 1000}s before a new code (retry ${attempt}/${retry.times})`);
     await wait(retry.delayMs);
@@ -74,7 +85,7 @@ export async function submitVerificationCode(page, selectors, getCode, retry = D
 export async function signInStep(page, { appUrl, selectors }, timeoutMs, wait = sleep) {
   const polls = Math.ceil(timeoutMs / POLL_MS);
   for (let poll = 0; ; poll++) {
-    if (page.url().startsWith(appUrl)) return 'app';
+    if (isInApp(page, appUrl)) return 'app';
     if (await has(page, selectors.verificationInput)) return 'verification';
     if ((await has(page, selectors.username)) || (await has(page, selectors.password))) return 'login';
     if (poll >= polls) return null;
@@ -91,7 +102,7 @@ async function notInApp(page) {
 export async function waitForApp(page, { appUrl }, timeoutMs, wait = sleep) {
   const polls = Math.ceil(timeoutMs / POLL_MS);
   for (let poll = 0; ; poll++) {
-    if (page.url().startsWith(appUrl)) return;
+    if (isInApp(page, appUrl)) return;
     if (poll >= polls) throw await notInApp(page);
     await wait(POLL_MS);
   }
@@ -119,7 +130,10 @@ export async function loginSalesforce(browser, config, getCode, guard = null) {
   const timeoutMs = browser.defaultTimeoutMs;
 
   await page.goto(`${config.appUrl}/lightning/page/home`, { waitUntil: 'domcontentloaded' });
-  if (isInApp(page, config.appUrl)) {
+  // A session kept from a previous run (see shared/browser.js) lands in the app after a bounce through
+  // my.salesforce.com: the landing is awaited, briefly, rather than read from a single look; a profile
+  // without a session shows the login form at once.
+  if ((await signInStep(page, config, REUSE_WAIT_MS)) === 'app') {
     log.info('salesforce: existing session reused');
     return page;
   }
@@ -151,7 +165,7 @@ export async function loginSalesforce(browser, config, getCode, guard = null) {
     if (step === 'verification') {
       log.info('salesforce: verification code requested');
       const retry = { ...DEFAULT_VERIFICATION_RETRY, ...config.verificationRetry };
-      await submitVerificationCode(page, selectors, getCode, retry);
+      await submitVerificationCode(page, config, getCode, { retry, timeoutMs });
     } else if (step === 'login') {
       const shown = await shownError(page);
       throw new Error(`salesforce: sign-in refused${shown ? ` (page says: "${shown}")` : ''} (stopped at ${page.url()})`);
