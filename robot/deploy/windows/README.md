@@ -1,31 +1,38 @@
 # deploy/windows
 
-Launchers for the Windows Task Scheduler on the robot machine (the robot is installed in `C:\Robots`; adjust the paths in the task if it lives elsewhere).
+Launchers for the Windows Task Scheduler on the robot machine (the robot is installed in `C:\Robots`; adjust the paths if it lives elsewhere).
 
 | File | What it does |
 | --- | --- |
-| `run-robot.cmd` | **The pass**: every activity of `robot\config\robot.json`, one session per site shared by the activities, each activity sent before the next. Log: `robot\logs\robot.log`. |
-| `run-activity.cmd <job>` | One activity only (`telco`, `conquest-energy`, `inbound-energy`, `b2b`), run the same way. Log: `robot\logs\<job>.log`. For a run by hand or a one-off task. |
-| `run-b2b.cmd` | `run-activity.cmd b2b`. |
-| `Point Prod - Robot.xml` | The scheduled task: `run-robot.cmd` every hour from 09:00 to 20:00, every day. |
+| `run-telco.cmd`, `run-energy.cmd`, `run-inbound-energy.cmd`, `run-b2b.cmd` | **One activity each, the targets of the scheduled tasks**: `run-activity.cmd <job>` with `telco`, `conquest-energy`, `inbound-energy`, `b2b`. |
+| `run-activity.cmd <job>` | One activity of `robot\config\robot.json`, through `run-activity.ps1 -Job <job>`: the robot's output in the window and appended to `robot\logs\<job>.log`. |
+| `run-robot.cmd` | Every activity in **one pass** (optional alternative to the per-activity tasks), through `run-activity.ps1` without `-Job`; log `robot\logs\robot.log`. |
+| `run-activity.ps1` | What the launchers call: finds Node (`PATH`, then `NODE_EXE`, then `C:\Program Files\nodejs\node.exe`), runs `node --env-file=.env src/index.js [--job <job>]` from `robot\`, logs every line, exits with the robot's code. |
+| `Point Prod - Robot.xml` | A single hourly task (09:00–20:00) for `run-robot.cmd`: only if one task is preferred to the per-activity ones. |
 
-Both launchers expect Node.js at `C:\Program Files\nodejs\node.exe` (edit `NODE_EXE` otherwise) and read `robot\.env`.
+## One install, the activities' own tasks
 
-## One task, not one per activity
+Each activity keeps its own scheduled task, with its own times. What changes with this version is the install behind the tasks:
 
-The activities used to run as separate tasks (and the B2B robot as a separate install), each with its own Chrome profile and therefore its own Salesforce sign-in. Two of them signing in within the same thirty seconds asked login-tools for the same verification code: Salesforce refused the second one as already used, that robot tried again, and the account ended up blocked. One task running one pass fixes it: a single Salesforce session (and a single Diabolocom and Grafana session) serves every activity.
+- **One install for the four activities** (the B2B robot is no longer a separate install): one `robot\.env`, one Chrome profile per site (`extractors\<site>\.browser-profile\`) shared by the activities.
+- **Sessions kept between runs**: the robot saves each site's session cookies when its browser closes and restores them at the next run (`.browser-profile\session-cookies.json`). Salesforce then signs in about once a day, when it has ended the previous session; Diabolocom signs in at each run (its session dies within minutes, the robot sees it and signs in); Grafana keeps its session.
+- **A lock**: when two tasks overlap (inbound at :35 still running when B2B starts at :40, say), the second robot waits for the first to finish, up to an hour, instead of opening a second browser on the same profiles. Two Salesforce sign-ins can therefore never ask login-tools for the same verification code, which is what used to block the account.
 
-So the machine must have **one** robot install and **one** scheduled task:
+### Steps
 
-1. Install or update the robot in `C:\Robots` (`git pull` or copy, then `npm ci`), with `robot\.env` filled.
-2. Disable or delete the former tasks: the per-activity ones (Telco, Energy, Inbound) and `Point Prod - B2B`. Remove or rename the former robot install so that nothing else can start a Chrome on Salesforce.
-3. Optional: copy the former install's `extractors\<site>\.browser-profile\` folders into `C:\Robots\extractors\<site>\` to keep its saved sessions (no new sign-in on the first pass).
-4. If `C:\Robots\extractors\salesforce\.signin-blocked` exists, check the account, then `npm run salesforce:unblock` from `C:\Robots`.
-5. Run one pass by hand from `C:\Robots`: `deploy\windows\run-robot.cmd`, then read `robot\logs\robot.log` (one `salesforce: signing in` or `existing session reused` for the whole pass, then one `job <activity>: run #… SUCCESS` per activity). From the second pass on, expect `browser: N session cookies restored from the previous run` and `salesforce: existing session reused` (also for Diabolocom): the sign-in happens once a day, when Salesforce has ended the previous session.
-6. Import the task: Task Scheduler → *Import Task…* → `Point Prod - Robot.xml`, same account as before, *Run only when user is logged on* (the Chrome window needs a desktop session unless `CHROME_HEADLESS=true` is set in `robot\.env`).
+1. Update the code in `C:\Robots`: `git pull` (or copy the folder), then `npm ci` from `C:\Robots` (one command installs every workspace). Node.js 26. Keep `robot\.env` as it is: `ROBOT_API_URL`, `ROBOT_API_KEY`, `SF_USERNAME`, `SF_PASSWORD`, `LOGIN_TOOLS_EMAIL`, `LOGIN_TOOLS_PASSWORD`, `DIABOLOCOM_USERNAME`, `DIABOLOCOM_PASSWORD`, `GRAFANA_USERNAME`, `GRAFANA_PASSWORD`, `CHROME_PATH`, `CHROME_HEADLESS` (the same keys as before; `CHROME_HEADLESS=true` for unattended runs).
+2. Telco, Energy, Inbound: their tasks keep calling `run-telco.cmd`, `run-energy.cmd`, `run-inbound-energy.cmd` in `C:\Robots\deploy\windows`: nothing to change.
+3. B2B: point the task `Point Prod - B2B` at `C:\Robots\deploy\windows\run-b2b.cmd`, and make sure the former B2B install runs no more (disable its task, then remove or rename its folder): nothing else may open a Chrome on Salesforce.
+4. Optional: copy the former installs' `extractors\<site>\.browser-profile\` folders into `C:\Robots\extractors\<site>\` to keep their saved sessions. If `C:\Robots\extractors\salesforce\.signin-blocked` exists, check the account, then `npm run salesforce:unblock` from `C:\Robots`.
+5. First run by hand, from `C:\Robots\deploy\windows`: `run-b2b.cmd`. The window (and `robot\logs\b2b.log`) should show `salesforce: signing in`, `verification code requested`, `signed in`, then `report "ncc-tunis-b2b-daily-sales": fv1 set to all 40 values the report offers`, `N rows`, `diabolocom: signing in` … `signed in`, and `job b2b: run #… SUCCESS` (PARTIAL with `appels-b2b` in the message while the B2B calls sheet lacks its column « numéro 1 avec 0033xx »). Then `run-inbound-energy.cmd`: expect `browser: 17 session cookies restored from the previous run` and `salesforce: existing session reused`, no code.
+6. Schedule: as today (Telco :00, Inbound :05 and :35, Energy :10, B2B :40). Note that the B2B task runs every two hours around the clock and that its night runs always fail (no sale at night: `Aucune ligne reçue`); limiting it to the working hours avoids those failures.
 
-The task's triggers are one per hour from 09:00 to 20:00; to run every 30 minutes as well, add the same triggers at :30 (or set a repetition on a single trigger). The pass takes a few minutes; `MultipleInstancesPolicy` is *IgnoreNew* and the robot's own lock makes a second robot wait anyway.
+A failed Salesforce sign-in leaves `extractors\salesforce\.signin-blocked` and a screenshot `signin-failed.png` next to it, and blocks the next sign-ins until `npm run salesforce:unblock`; a failed report leaves `extractors\salesforce\output\<report>\<stamp>-failed.png`.
 
-## Running one activity
+## Running by hand
 
-`run-activity.cmd b2b` (or `npm run robot -- --job b2b` from `C:\Robots`) runs the same pass for that activity only. If the hourly task is running at that moment, the second robot waits for the lock (up to an hour) instead of opening the same browser profiles.
+`run-activity.cmd <job>` for one activity (or `npm run robot -- --job <job>` from `C:\Robots`); `run-robot.cmd` for every activity in one pass (or `npm run robot`). While a task's robot runs, a second one waits for the lock.
+
+## One task instead (optional)
+
+Import `Point Prod - Robot.xml` (Task Scheduler → *Import Task…*, same account, *Run only when user is logged on* unless `CHROME_HEADLESS=true`) to run every activity hourly in one pass, and disable the per-activity tasks. The two setups must not run together.

@@ -18,7 +18,7 @@ robot ── one pass ──> activity telco ─────────┐  sou
 | `extractors/diabolocom` | Puppeteer Diabolocom extractor (agent productivity, calls per queue), same layout |
 | `extractors/grafana` | Puppeteer Grafana extractor (panel query or displayed percent), same layout |
 | `shared/` | Browser, config loading, CLI, logging and output helpers |
-| `deploy/windows/` | Task Scheduler launchers: `run-robot.cmd` (the pass), `run-activity.cmd <job>` (one activity), the task `Point Prod - Robot.xml` |
+| `deploy/windows/` | Task Scheduler launchers: `run-<activity>.cmd` (one activity each, the tasks' targets), `run-activity.cmd <job>`, `run-robot.cmd` (every activity in one pass) and the optional single task `Point Prod - Robot.xml` |
 
 ## One session per site
 
@@ -31,7 +31,7 @@ The extractors moved: `sf_extraction` → `extractors/salesforce`, `diabolocom_e
 into the matching `extractors/<name>/` (the saved sessions keep working, no new sign-in), delete the old folders,
 then run `npm ci`. The robot refuses to start if a `workspace` folder of `robot.json` is missing.
 
-A machine that ran the activities as separate tasks (or the B2B robot as a separate install) must keep **one** install and **one** task; see `deploy/windows/README.md`.
+A machine that ran the activities as separate installs (the B2B robot apart from the others) must keep **one** install: the activities' tasks share its sessions and take turns through its lock; see `deploy/windows/README.md`.
 
 ## Setup
 
@@ -51,7 +51,7 @@ npm run robot:push                 # resend the latest files without opening any
 npm test
 ```
 
-On Windows, one scheduled task calls `deploy/windows/run-robot.cmd` every hour; see `deploy/windows/README.md`.
+On Windows, each activity has its own scheduled task calling `deploy/windows/run-<activity>.cmd`, on one install whose sessions are shared and kept between runs (a second robot waits for the lock while one runs); `run-robot.cmd` runs every activity in one pass instead. See `deploy/windows/README.md`.
 
 Sessions are kept in each extractor's `.browser-profile/` (never committed): Chrome keeps the sites' persistent cookies there, and the robot saves the session cookies that Salesforce, login-tools and Diabolocom use (which Chrome drops when it exits) in `.browser-profile/session-cookies.json` when the browser closes and sets them again at the next launch, so the first pass of the day signs in and the following passes log `existing session reused`. The robot never waits for a person: a sign-in that fails makes every source of that site fail for the pass and is reported in the runs' emails. A refused Salesforce verification code is tried once more after ten seconds (two attempts in all); after a failed Salesforce sign-in, no new attempt is made until `npm run salesforce:unblock` (see `extractors/salesforce/README.md`). If a site asks for a reCAPTCHA, run its extractor by hand (for example `npm run extract:diabolocom`) and finish in the window: the session is saved for the next passes.
 
