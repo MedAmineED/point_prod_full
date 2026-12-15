@@ -118,8 +118,8 @@
   <Actions Context="Author">
     <Exec>
       <Command>C:\Windows\System32\cmd.exe</Command>
-      <Arguments>/d /c ""C:\Robots\sales_automation\deploy\windows\run-robot.cmd""</Arguments>
-      <WorkingDirectory>C:\Robots\sales_automation\deploy\windows</WorkingDirectory>
+      <Arguments>/d /c ""C:\Robots\deploy\windows\run-robot.cmd""</Arguments>
+      <WorkingDirectory>C:\Robots\deploy\windows</WorkingDirectory>
     </Exec>
   </Actions>
 </Task>
