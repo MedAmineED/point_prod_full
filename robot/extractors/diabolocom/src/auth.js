@@ -1,27 +1,39 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { credentials } from '@sales-automation/shared/env';
 import { newPage, waitForManualSignIn } from '@sales-automation/shared/browser';
 import { log } from '@sales-automation/shared/log';
 
+// How long a kept session is watched while the app loads before it counts as reused: the app may drop
+// a session it finds (its websocket token is short-lived) within a second or two of loading.
+export const SESSION_SETTLE_MS = 3000;
+
 // Returns a page signed in to Diabolocom. The session check calls a small API endpoint,
 // which is more reliable than watching URLs in the single-page app.
-export async function loginDiabolocom(browser, config) {
+export async function loginDiabolocom(browser, config, wait = sleep) {
   const page = await newPage(browser);
   const { selectors } = config;
+  const loginUrl = new URL(config.loginPath, config.baseUrl).href;
   const isSignedIn = () =>
     page.evaluate(async (apiPath) => (await fetch(apiPath, { credentials: 'include' })).ok, config.groupsApiPath);
+  const showsLoginForm = () => page.$(selectors.username).then(Boolean, () => false);
 
-  await page.goto(new URL(config.loginPath, config.baseUrl).href, { waitUntil: 'domcontentloaded' });
+  await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
 
   // With a saved session the app redirects away from the login page while loading, so a single
   // check can land mid-navigation: wait until either the session answers or the login form shows.
-  const state = await waitForState(page, browser.defaultTimeoutMs, async () => {
+  let state = await waitForState(page, browser.defaultTimeoutMs, async () => {
     if (await isSignedIn().catch(() => false)) return 'signed-in';
-    if (await page.$(selectors.username).catch(() => null)) return 'login-form';
+    if (await showsLoginForm()) return 'login-form';
     return null;
   });
   if (state === 'signed-in') {
-    log.info('diabolocom: existing session reused');
-    return page;
+    if (await sessionHolds(isSignedIn, config.sessionSettleMs ?? SESSION_SETTLE_MS, wait)) {
+      log.info('diabolocom: existing session reused');
+      return page;
+    }
+    log.info('diabolocom: the kept session was dropped while the app loaded, signing in');
+    await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
+    state = await waitForState(page, browser.defaultTimeoutMs, async () => ((await showsLoginForm()) ? 'login-form' : null));
   }
   const creds = credentials(config.credentialsEnv);
   if (creds) {
@@ -42,6 +54,15 @@ export async function loginDiabolocom(browser, config) {
   }
   log.info('diabolocom: signed in');
   return page;
+}
+
+// True when the session still answers after settleMs of the app loading, probed every 500ms.
+async function sessionHolds(isSignedIn, settleMs, wait) {
+  for (let elapsed = 0; elapsed < settleMs; elapsed += 500) {
+    await wait(Math.min(500, settleMs - elapsed));
+    if (!(await isSignedIn().catch(() => false))) return false;
+  }
+  return true;
 }
 
 async function waitForState(page, timeoutMs, probe) {

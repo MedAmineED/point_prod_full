@@ -18,7 +18,7 @@ npm start -- --report ncc-box-conquest-agent-productivity   # one report
 npm test
 ```
 
-`config/config.json` holds the browser options, URLs, selectors and time zone; `.browser-profile/` is the saved Chrome session (keep it when moving the folder); its `session-cookies.json` holds Diabolocom's session cookies, saved when the browser closes and restored at the next launch because Chrome drops them at exit.
+`config/config.json` holds the browser options, URLs, selectors and time zone; `.browser-profile/` is the saved Chrome session (keep it when moving the folder); its `session-cookies.json` holds Diabolocom's session cookies, saved when the browser closes and restored at the next launch because Chrome drops them at exit. A kept session counts as reused only if it still answers once the app has loaded (about three seconds): the app drops a session whose websocket token has expired, and the extractor then signs in as usual.
 
 ## Report config (`config/reports/*.json`)
 
