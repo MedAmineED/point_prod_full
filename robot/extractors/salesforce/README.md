@@ -48,7 +48,7 @@ Create `config/reports/<name>.json`:
 }
 ```
 
-- `filters[].index` is the position of the filter in the report's filter list, counting only the report's own filters (the first one is `0`). "Me montrer" and the date filter don't count. The run fails if Salesforce didn't apply a configured filter.
+- `filters[].index` is the position of the filter in the report's filter list, counting only the report's own filters (the first one is `0`). "Me montrer" and the date filter don't count. The run fails if Salesforce didn't apply a configured filter. A filter of the report that is not listed here keeps the value saved in the report: the B2B report leaves « Type d'enregistrement de l'opportunité » (index 1) to the report, where « Toutes » is selected, instead of listing every record type. Each run logs `filters applied: 0: … | 1: … | 2: …`, the filters Salesforce used, saved and overridden alike.
 - `columns` empty means every column, with Salesforce's labels as headers. Use `npm run columns` to see the column API names. Add `"use": "value"` to get the raw value instead of the label (for example `2026-10-29` instead of `29/10/2026`).
 
 ### Verification code

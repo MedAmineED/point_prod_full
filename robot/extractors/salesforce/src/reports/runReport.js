@@ -34,6 +34,11 @@ export function filterMismatches(result, report) {
   });
 }
 
+// The filters Salesforce applied to this run, saved ones and overridden ones alike, as "index: column operator value".
+export function describeFilters(result) {
+  return (result.reportMetadata?.reportFilters ?? []).map((f, i) => `${i}: ${f.column ?? '?'} ${f.operator ?? '='} ${JSON.stringify(f.value ?? '')}`);
+}
+
 export async function runReport(page, appUrl, report, timeoutMs) {
   let lastMismatch = null;
 

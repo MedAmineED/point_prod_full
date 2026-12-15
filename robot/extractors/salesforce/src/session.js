@@ -7,7 +7,7 @@ import { loadConfig, ROOT } from './config.js';
 import { openLoginTools } from './auth/loginTools.js';
 import { loginSalesforce } from './auth/salesforce.js';
 import { signinGuard } from './auth/signinGuard.js';
-import { runReport } from './reports/runReport.js';
+import { describeFilters, runReport } from './reports/runReport.js';
 import { describeColumns, toRecords } from './reports/parse.js';
 
 export const SITE = 'salesforce';
@@ -46,7 +46,10 @@ export async function openSession({ config: given } = {}) {
     /** Runs the report and writes output/<report>/<stamp>.{json,csv}; returns { headers, records, file }. */
     async extract(name) {
       const report = reportNamed(config, name);
-      const data = toRecords(await run(report), report.columns, report.idColumn, report.rawColumns);
+      const result = await run(report);
+      // What Salesforce filtered on, so a filter left to the saved report (such as a record type set to « Toutes ») can be checked in the log.
+      log.info(`report "${report.name}": filters applied: ${describeFilters(result).join(' | ')}`);
+      const data = toRecords(result, report.columns, report.idColumn, report.rawColumns);
       const base = await writeReport(path.resolve(ROOT, config.outputDir), report.name, data);
       log.info(`report "${report.name}": ${data.records.length} rows -> ${base}.{json,csv}`);
       return { ...data, file: `${base}.json` };

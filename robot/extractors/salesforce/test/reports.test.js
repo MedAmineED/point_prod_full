@@ -90,3 +90,25 @@ test('rawColumns add the raw value of a column picked by label (e.g. the account
   assert.equal(records[0]['Owner Id'], '005A');
   assert.throws(() => toRecords(result, [], null, [{ label: 'Nope', header: 'X' }]), /Unknown column label "Nope"/);
 });
+
+test('describeFilters lists every applied filter with its position, so a filter left to the saved report shows in the log', async () => {
+  const { describeFilters } = await import('../src/reports/runReport.js');
+  const result = { reportMetadata: { reportFilters: [
+    { column: 'Opportunity.Equipe__c', operator: 'equals', value: 'Sales - Mkt - KAM  - Strat' },
+    { column: 'RECORDTYPE', operator: 'equals', value: '' },
+    { column: 'Opportunity.Site__c', operator: 'equals', value: 'NCC - Tunis' },
+  ] } };
+  assert.deepEqual(describeFilters(result), [
+    '0: Opportunity.Equipe__c equals "Sales - Mkt - KAM  - Strat"',
+    '1: RECORDTYPE equals ""',
+    '2: Opportunity.Site__c equals "NCC - Tunis"',
+  ]);
+  assert.deepEqual(describeFilters({}), []);
+});
+
+test('the B2B report pins the team and the site and leaves the record type to the saved report (« Toutes »)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const report = JSON.parse(await readFile(new URL('../config/reports/ncc-tunis-b2b-daily-sales.json', import.meta.url), 'utf8'));
+  assert.deepEqual(report.filters.map((f) => [f.index, f.label]), [[0, 'Equipe'], [2, "Site d'affectation"]]);
+  assert.match(report.description, /Toutes/);
+});
